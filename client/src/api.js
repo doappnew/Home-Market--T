@@ -13,3 +13,15 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (!res.ok) throw Object.assign(new Error(data.error || 'erreur'), { status: res.status, data });
   return data;
 }
+
+// Envoi d'une photo (blob JPEG/PNG/WebP) vers le stockage ; renvoie l'URL publique.
+export async function uploadImage(blob) {
+  const res = await fetch('/api/uploads', {
+    method: 'POST',
+    headers: { 'Content-Type': blob.type, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: blob
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'erreur');
+  return data.url;
+}

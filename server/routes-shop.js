@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db, config, piFetch, signSession, requireAuth, requireRole, round7, priceMap } from './lib.js';
+import { buildLine, packagingPrice, priceExpired } from './pricing.js';
 
 const r = Router();
 
@@ -42,15 +43,29 @@ async function enrich(products) {
   const promos = await priceMap(ids);
   const { data: inv } = await db.from('inventory').select('product_id, stock').in('product_id', ids);
   const { data: imgs } = await db.from('product_images').select('product_id, url, position').in('product_id', ids).order('position');
+  const { data: packs } = await db.from('product_packagings').select('*').in('product_id', ids).eq('active', true).order('position');
   const stock = Object.fromEntries((inv || []).map((i) => [i.product_id, Number(i.stock)]));
   return products.map((p) => {
     const d = promos[p.id] || 0;
+    const st = stock[p.id] ?? 0;
+    const expired = priceExpired(p.price_valid_until);
+    const packagings = (packs || []).filter((k) => k.product_id === p.id).map((k) => {
+      const price = packagingPrice(p, k);
+      return {
+        id: k.id, label: k.label, base_qty: Number(k.base_qty), reference_weight_g: k.reference_weight_g == null ? null : Number(k.reference_weight_g),
+        image: k.image_url, price_pi: price, final_price_pi: round7(price * (1 - d / 100)),
+        in_stock: Math.floor(st / Number(k.base_qty) + 1e-9), expired: expired || priceExpired(k.price_valid_until)
+      };
+    });
     return {
       ...p,
       price_pi: Number(p.price_pi),
       promo_percent: d,
       final_price_pi: round7(Number(p.price_pi) * (1 - d / 100)),
-      stock: stock[p.id] ?? 0,
+      stock: st,
+      price_expired: expired,
+      purchasable: p.available && !expired,
+      packagings,
       images: (imgs || []).filter((i) => i.product_id === p.id).map((i) => i.url)
     };
   });
@@ -100,7 +115,9 @@ r.get('/home', async (_req, res) => {
 });
 
 /* ================= COMMANDES ================= */
-// Le serveur recalcule TOUT : prix, promotions, stock, frais. Le navigateur n'envoie que {productId, quantity}.
+// Le serveur recalcule TOUT : prix, promotions, stock, frais. Le navigateur n'envoie que {productId, packagingId?, quantity}.
+// Poids variable : la commande reste en « demande_poids » ; aucun paiement tant que le vendeur n'a pas pesé
+// et que le client n'a pas accepté le montant définitif.
 r.post('/orders', requireAuth, async (req, res) => {
   const { items, deliveryMode = 'livraison', address } = req.body || {};
   if (!Array.isArray(items) || !items.length || items.length > 50) return res.status(400).json({ error: 'panier_invalide' });
@@ -110,27 +127,34 @@ r.post('/orders', requireAuth, async (req, res) => {
   const ids = [...new Set(items.map((i) => i.productId))];
   const { data: prods } = await db.from('products').select('*').in('id', ids).eq('active', true);
   const byId = Object.fromEntries((prods || []).map((p) => [p.id, p]));
+  const { data: packRows } = await db.from('product_packagings').select('*').in('product_id', ids).eq('active', true);
+  const packById = Object.fromEntries((packRows || []).map((k) => [k.id, k]));
   const promos = await priceMap(ids);
 
   const lines = [];
   for (const it of items) {
     const p = byId[it.productId];
-    const qty = Number(it.quantity);
-    if (!p || !(qty > 0)) return res.status(400).json({ error: 'produit_invalide' });
-    if (qty < Number(p.min_qty)) return res.status(400).json({ error: 'quantite_minimale', product: p.name });
-    const unit = round7(Number(p.price_pi) * (1 - (promos[p.id] || 0) / 100));
-    lines.push({ p, qty, unit, total: round7(unit * qty) });
+    if (!p) return res.status(400).json({ error: 'produit_invalide' });
+    if (!p.available) return res.status(409).json({ error: 'produit_indisponible', product: p.name });
+    const pack = it.packagingId ? packById[it.packagingId] : null;
+    if (it.packagingId && (!pack || pack.product_id !== p.id)) return res.status(400).json({ error: 'conditionnement_invalide', product: p.name });
+    if (priceExpired(p.price_valid_until) || (pack && priceExpired(pack.price_valid_until)))
+      return res.status(409).json({ error: 'prix_expire', product: p.name });
+    const l = buildLine(p, pack, it.quantity, promos[p.id] || 0);
+    if (l.error) return res.status(400).json({ error: l.error, product: p.name });
+    lines.push({ p, pack, ...l });
   }
+  const needsWeighing = lines.some((l) => l.weigh_status === 'a_peser');
   const subtotal = round7(lines.reduce((s, l) => s + l.total, 0));
   const fee = deliveryMode === 'livraison' ? config.deliveryFeePi : 0;
   const total = round7(subtotal + fee);
 
-  // Réservation atomique du stock
+  // Réservation atomique du stock (par produit : les lignes d'un même produit se cumulent)
   const reserved = [];
   for (const l of lines) {
-    const { data: ok } = await db.rpc('reserve_stock', { p_product: l.p.id, p_qty: l.qty });
+    const { data: ok } = await db.rpc('reserve_stock', { p_product: l.p.id, p_qty: l.stock_qty });
     if (!ok) {
-      for (const x of reserved) await db.rpc('release_stock', { p_product: x.p.id, p_qty: x.qty });
+      for (const x of reserved) await db.rpc('release_stock', { p_product: x.p.id, p_qty: x.stock_qty });
       return res.status(409).json({ error: 'stock_insuffisant', product: l.p.name });
     }
     reserved.push(l);
@@ -138,6 +162,7 @@ r.post('/orders', requireAuth, async (req, res) => {
 
   const { data: order, error } = await db.from('orders').insert({
     user_id: req.user.id,
+    status: needsWeighing ? 'demande_poids' : 'en_attente_paiement',
     delivery_mode: deliveryMode,
     address_snapshot: deliveryMode === 'livraison' ? address : null,
     subtotal_pi: subtotal,
@@ -145,19 +170,53 @@ r.post('/orders', requireAuth, async (req, res) => {
     total_pi: total
   }).select().single();
   if (error) {
-    for (const x of reserved) await db.rpc('release_stock', { p_product: x.p.id, p_qty: x.qty });
+    for (const x of reserved) await db.rpc('release_stock', { p_product: x.p.id, p_qty: x.stock_qty });
     return res.status(500).json({ error: 'commande' });
   }
-  await db.from('order_items').insert(lines.map((l) => ({
+  const ins = await db.from('order_items').insert(lines.map((l) => ({
     order_id: order.id, product_id: l.p.id, seller_id: l.p.seller_id, name: l.p.name,
-    unit: l.p.unit, unit_price_pi: l.unit, quantity: l.qty, line_total_pi: l.total
+    unit: l.p.unit, unit_price_pi: l.unit_price, quantity: l.quantity, line_total_pi: l.total,
+    packaging_id: l.pack?.id || null, packaging_label: l.packaging_label, reference_weight_g: l.reference_weight_g,
+    stock_qty: l.stock_qty, weigh_status: l.weigh_status, requested_qty: l.requested_qty ?? null
   })));
-  res.json({ id: order.id, number: order.number, total_pi: total, subtotal_pi: subtotal, delivery_fee_pi: fee });
+  if (ins.error) {
+    await db.from('orders').delete().eq('id', order.id);
+    for (const x of reserved) await db.rpc('release_stock', { p_product: x.p.id, p_qty: x.stock_qty });
+    return res.status(500).json({ error: 'commande' });
+  }
+  if (needsWeighing) {
+    const sellers = [...new Set(lines.filter((l) => l.weigh_status === 'a_peser' && l.p.seller_id).map((l) => l.p.seller_id))];
+    if (sellers.length) {
+      const { data: us } = await db.from('sellers').select('user_id').in('id', sellers);
+      if (us?.length) await db.from('notifications').insert(us.map((u) => ({ user_id: u.user_id, title: 'Pesée demandée', body: `Commande ${order.number} : pesez les produits et indiquez le poids exact.` })));
+    }
+  }
+  res.json({
+    id: order.id, number: order.number, total_pi: total, subtotal_pi: subtotal, delivery_fee_pi: fee,
+    status: order.status, requires_weighing: needsWeighing
+  });
 });
 
 r.get('/orders', requireAuth, async (req, res) => {
   const { data } = await db.from('orders').select('*, order_items(*)').eq('user_id', req.user.id).order('created_at', { ascending: false }).limit(50);
   res.json(data || []);
+});
+
+// Le client accepte le montant définitif proposé après pesée : seulement alors le paiement Pi devient possible.
+r.post('/orders/:id/accept-amount', requireAuth, async (req, res) => {
+  const { data: o } = await db.from('orders').update({ status: 'en_attente_paiement' })
+    .eq('id', req.params.id).eq('user_id', req.user.id).eq('status', 'montant_propose').select().maybeSingle();
+  if (!o) return res.status(400).json({ error: 'statut_invalide' });
+  res.json({ id: o.id, number: o.number, total_pi: Number(o.total_pi), subtotal_pi: Number(o.subtotal_pi), delivery_fee_pi: Number(o.delivery_fee_pi) });
+});
+
+// Refus du montant ou abandon de la demande : libère le stock réservé.
+r.post('/orders/:id/refuse-amount', requireAuth, async (req, res) => {
+  const { data: o } = await db.from('orders').update({ status: 'annulee' })
+    .eq('id', req.params.id).eq('user_id', req.user.id).in('status', ['demande_poids', 'montant_propose']).select().maybeSingle();
+  if (!o) return res.status(400).json({ error: 'statut_invalide' });
+  await releaseOrderStock(o.id);
+  res.json({ ok: true });
 });
 
 r.post('/orders/:id/confirm-received', requireAuth, async (req, res) => {
@@ -169,8 +228,8 @@ r.post('/orders/:id/confirm-received', requireAuth, async (req, res) => {
 
 /* ================= PAIEMENTS PI ================= */
 async function releaseOrderStock(orderId) {
-  const { data: its } = await db.from('order_items').select('product_id, quantity').eq('order_id', orderId);
-  for (const i of its || []) if (i.product_id) await db.rpc('release_stock', { p_product: i.product_id, p_qty: i.quantity });
+  const { data: its } = await db.from('order_items').select('product_id, quantity, stock_qty').eq('order_id', orderId);
+  for (const i of its || []) if (i.product_id) await db.rpc('release_stock', { p_product: i.product_id, p_qty: i.stock_qty ?? i.quantity });
 }
 
 r.post('/payments/approve', requireAuth, async (req, res) => {

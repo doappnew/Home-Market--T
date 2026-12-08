@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { payOrder } from '../pi.js';
 import { useApp } from '../store.jsx';
-import { fmt } from '../constants.js';
+import { fmt, fmtQty } from '../constants.js';
 
 const DELIVERY_FEE_HINT = 'Les frais exacts sont confirmés par le serveur avant le paiement.';
 
@@ -16,7 +16,8 @@ export default function Cart() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const subtotal = cart.filter((i) => !i.variable).reduce((s, i) => s + i.price * i.qty, 0);
+  const hasVariable = cart.some((i) => i.variable);
   const set = (k) => (e) => setAddr({ ...addr, [k]: e.target.value });
 
   if (!cart.length && !quote) return (
@@ -26,6 +27,10 @@ export default function Cart() {
   const errMsg = (e) => ({
     stock_insuffisant: `Stock insuffisant pour « ${e.data?.product || 'un produit'} ».`,
     quantite_minimale: `Quantité minimale non atteinte pour « ${e.data?.product || 'un produit'} ».`,
+    quantite_invalide: `Quantité invalide pour « ${e.data?.product || 'un produit'} ».`,
+    produit_indisponible: `« ${e.data?.product || 'Un produit'} » n'est plus disponible.`,
+    prix_expire: `Le prix de « ${e.data?.product || 'un produit'} » doit être actualisé par le vendeur.`,
+    conditionnement_invalide: `Conditionnement indisponible pour « ${e.data?.product || 'un produit'} ».`,
     adresse_requise: 'Renseignez au minimum votre ville et votre téléphone.'
   }[e.message] || 'Impossible de valider la commande. Réessayez.');
 
@@ -36,11 +41,15 @@ export default function Cart() {
     setBusy(true);
     try {
       const q = await api('/orders', { method: 'POST', body: {
-        items: cart.map((i) => ({ productId: i.id, quantity: i.qty })),
+        items: cart.map((i) => ({ productId: i.id, packagingId: i.packagingId || undefined, quantity: i.qty })),
         deliveryMode: mode,
         address: mode === 'livraison' ? addr : undefined
       } });
-      setQuote(q);
+      if (q.requires_weighing) {
+        clearCart();
+        notify('Demande envoyée au vendeur pour pesée');
+        nav('/commandes');
+      } else setQuote(q);
     } catch (e) { setError(errMsg(e)); }
     setBusy(false);
   };
@@ -71,18 +80,18 @@ export default function Cart() {
     <>
       <h2>Mon panier</h2>
       {cart.map((i) => (
-        <div className="line" key={i.id}>
+        <div className="line" key={i.key}>
           <div className="lt">{i.image ? <img src={i.image} alt="" /> : '🛒'}</div>
           <div className="li">
-            <b>{i.name}</b>
-            <small>{fmt(i.price)} / {i.unit}</small>
+            <b>{i.name}{i.label && ` — ${i.label}`}</b>
+            <small>{fmt(i.price)} / {i.pack ? 'conditionnement' : i.unit}{i.variable && ' · prix au poids, montant final après pesée'}</small>
             <div className="qty sm">
-              <button onClick={() => setQty(i.id, +(i.qty - (Number(i.step) || 1)).toFixed(3))} aria-label="Diminuer">−</button>
-              <span>{i.qty} {i.unit}</span>
-              <button onClick={() => setQty(i.id, +(i.qty + (Number(i.step) || 1)).toFixed(3))} aria-label="Augmenter">+</button>
+              <button onClick={() => setQty(i.key, +(i.qty - (Number(i.step) || 1)).toFixed(3))} aria-label="Diminuer">−</button>
+              <span>{i.pack ? `${i.qty} ×` : fmtQty(i.qty, i.unit)}</span>
+              <button onClick={() => setQty(i.key, +(i.qty + (Number(i.step) || 1)).toFixed(3))} aria-label="Augmenter">+</button>
             </div>
           </div>
-          <div className="lp">{fmt(i.price * i.qty)}<button className="x" onClick={() => setQty(i.id, 0)} aria-label="Supprimer">✕</button></div>
+          <div className="lp">{i.variable ? 'à peser' : fmt(i.price * i.qty)}<button className="x" onClick={() => setQty(i.key, 0)} aria-label="Supprimer">✕</button></div>
         </div>
       ))}
 
@@ -100,10 +109,11 @@ export default function Cart() {
           <textarea placeholder="Indications de livraison" value={addr.details} onChange={set('details')} />
         </div>
       )}
-      <div className="sum"><span>Sous-total</span><b>{fmt(subtotal)}</b></div>
+      <div className="sum"><span>{hasVariable ? 'Sous-total (hors produits à peser)' : 'Sous-total'}</span><b>{fmt(subtotal)}</b></div>
+      {hasVariable && <p className="notice">Votre panier contient des produits à poids variable : vous envoyez une demande, le vendeur pèse et vous propose le montant définitif. Aucun paiement n'est demandé avant votre accord.</p>}
       <p className="muted">{mode === 'livraison' ? DELIVERY_FEE_HINT : 'Retrait gratuit chez le vendeur.'}</p>
       {error && <p className="notice">{error}</p>}
-      <button className="btn full" disabled={busy} onClick={validate}>{user ? 'Valider la commande' : 'Se connecter avec Pi pour commander'}</button>
+      <button className="btn full" disabled={busy} onClick={validate}>{user ? (hasVariable ? 'Envoyer ma demande au vendeur' : 'Valider la commande') : 'Se connecter avec Pi pour commander'}</button>
     </>
   );
 }

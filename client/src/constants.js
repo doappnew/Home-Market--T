@@ -1,4 +1,6 @@
 export const STATUS = {
+  demande_poids: 'En attente de pesée',
+  montant_propose: 'Montant à valider',
   en_attente_paiement: 'En attente de paiement',
   paiement_en_cours: 'Paiement en cours',
   payee: 'Payée',
@@ -11,5 +13,36 @@ export const STATUS = {
   remboursement_en_cours: 'Remboursement en cours',
   remboursee: 'Remboursée'
 };
-export const UNITS = ['kg', 'g', 'litre', 'piece', 'sac', 'carton', 'caisse', 'lot'];
+export const UNITS = ['kg', 'g', 'litre', 'piece', 'botte', 'tas', 'sachet', 'filet', 'panier', 'sac', 'carton', 'caisse', 'lot'];
+export const UNIT_LABEL = { kg: 'kg', g: 'g', litre: 'litre', piece: 'pièce', botte: 'botte', tas: 'tas', sachet: 'sachet', filet: 'filet', panier: 'panier', sac: 'sac', carton: 'carton', caisse: 'caisse', lot: 'lot' };
+export const PRICE_PER = { kg: 'par kilogramme', g: 'par gramme', litre: 'par litre', piece: 'par pièce', botte: 'par botte', tas: 'par tas', sachet: 'par sachet', filet: 'par filet', panier: 'par panier', sac: 'par sac', carton: 'par carton', caisse: 'par caisse', lot: 'par lot' };
+export const SALE_MODES = {
+  kilogramme: 'Au kilogramme', gramme: 'Au gramme', litre: 'Au litre', piece: 'À la pièce', botte: 'En botte', tas: 'En tas',
+  sachet: 'En sachet', filet: 'En filet', panier: 'En panier', sac: 'En sac', carton: 'En carton', caisse: 'En caisse', lot: 'En lot'
+};
 export const fmt = (n) => `${Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 4 })} π`;
+
+// Quantité lisible : 0,5 kg -> « 500 g »
+export function fmtQty(q, unit) {
+  q = Number(q);
+  if (unit === 'kg' && q < 1) return `${+(q * 1000).toFixed(0)} g`;
+  if (unit === 'litre' && q < 1) return `${+(q * 1000).toFixed(0)} ml`;
+  return `${+q.toFixed(3)} ${UNIT_LABEL[unit] || unit}`;
+}
+export const fmtWeightG = (g) => (g >= 1000 ? `${+(g / 1000).toFixed(3)} kg` : `${+Number(g).toFixed(1)} g`);
+
+// Ligne de panier (affichage seulement : le serveur recalcule tout à la validation)
+export const cartItem = (p, pack, qty) => ({
+  key: `${p.id}:${pack?.id || '-'}`, id: p.id, packagingId: pack?.id || null, name: p.name, label: pack?.label || null,
+  unit: p.unit, price: pack ? pack.final_price_pi : p.final_price_pi, qty,
+  image: pack?.image || p.images?.[0], min: pack ? 1 : Number(p.min_qty) || 1, step: pack ? 1 : Number(p.step_qty) || 1,
+  variable: p.pricing_mode === 'poids_variable', pack: !!pack
+});
+
+// Photos prêtes à l'emploi (dossier public/bibliotheque)
+export const LIBRARY = [
+  ['tomate', 'Tomate'], ['tomates-en-filet', 'Tomates en filet'], ['oignon-jaune', 'Oignon'], ['echalote', 'Échalote'], ['ail', 'Ail'],
+  ['piment-rouge', 'Piment rouge'], ['poivron-rouge', 'Poivron rouge'], ['poivron-vert', 'Poivron vert'], ['carotte-botte', 'Carottes'],
+  ['concombre', 'Concombre'], ['laitue', 'Laitue'], ['chou-fleur', 'Chou-fleur'], ['chou-de-savoie', 'Chou de Savoie'],
+  ['persil-botte', 'Persil en botte'], ['legumes-verts', 'Légumes verts']
+].map(([f, label]) => ({ url: `/bibliotheque/${f}.jpg`, label }));

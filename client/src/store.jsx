@@ -5,9 +5,13 @@ import { piLogin } from './pi.js';
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
+const loadCart = () => {
+  try { return JSON.parse(localStorage.getItem('hm_cart') || '[]').filter((i) => i.key); } catch { return []; }
+};
+
 export function Provider({ children }) {
   const [user, setUser] = useState(null);
-  const [cart, setCart] = useState(() => JSON.parse(localStorage.getItem('hm_cart') || '[]'));
+  const [cart, setCart] = useState(loadCart);
   const [toast, setToast] = useState('');
 
   useEffect(() => localStorage.setItem('hm_cart', JSON.stringify(cart)), [cart]);
@@ -22,15 +26,16 @@ export function Provider({ children }) {
   };
   const logout = () => { setToken(null); setUser(null); };
 
-  const addToCart = (p, qty) => {
+  // item : voir cartItem() dans constants.js ; une même ligne (produit + conditionnement) se cumule
+  const addToCart = (item) => {
     setCart((c) => {
-      const ex = c.find((i) => i.id === p.id);
-      if (ex) return c.map((i) => (i.id === p.id ? { ...i, qty: +(i.qty + qty).toFixed(3) } : i));
-      return [...c, { id: p.id, name: p.name, unit: p.unit, price: p.final_price_pi, image: p.images?.[0], min: p.min_qty, step: p.step_qty, qty }];
+      const ex = c.find((i) => i.key === item.key);
+      if (ex) return c.map((i) => (i.key === item.key ? { ...i, qty: +(i.qty + item.qty).toFixed(3) } : i));
+      return [...c, item];
     });
     notify('Ajouté au panier');
   };
-  const setQty = (id, qty) => setCart((c) => c.map((i) => (i.id === id ? { ...i, qty } : i)).filter((i) => i.qty > 0));
+  const setQty = (key, qty) => setCart((c) => c.map((i) => (i.key === key ? { ...i, qty } : i)).filter((i) => i.qty > 0));
   const clearCart = () => setCart([]);
   const count = cart.length;
 

@@ -1,5 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import crypto from 'node:crypto';
 import { db, requireAuth, requireRole, round7 } from './lib.js';
+import { SALE_MODES, UNITS, PRICING_MODES, packagingBaseQty, weighLine } from './pricing.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -35,34 +37,228 @@ const validSeller = (req, res, next) =>
 
 r.get('/seller/me', mySeller, (req, res) => res.json(req.seller));
 
+const num = (v) => (v === '' || v == null ? null : Number(v));
+
+async function logPrice({ productId, packagingId = null, price, validUntil = null, reason, userId }) {
+  await db.from('price_history').insert({
+    product_id: productId, packaging_id: packagingId, price_pi: price,
+    valid_until: validUntil || null, reason: reason || null, changed_by: userId
+  });
+}
+
+// Valide et normalise les champs d'un produit vivrier. Renvoie { error } ou { patch }.
+function cleanProduct(b, partial) {
+  const p = {};
+  const set = (k, v) => { if (v !== undefined) p[k] = v; };
+  if (!partial || b.name !== undefined) { if (!String(b.name || '').trim()) return { error: 'nom_requis' }; set('name', String(b.name).trim().slice(0, 120)); }
+  if (!partial || b.price_pi !== undefined) { if (!(Number(b.price_pi) > 0)) return { error: 'prix_invalide' }; set('price_pi', Number(b.price_pi)); }
+  if (b.unit !== undefined) { if (!UNITS.includes(b.unit)) return { error: 'unite_invalide' }; set('unit', b.unit); }
+  if (b.sale_mode !== undefined) { if (!SALE_MODES.includes(b.sale_mode)) return { error: 'mode_vente_invalide' }; set('sale_mode', b.sale_mode); }
+  if (b.pricing_mode !== undefined) { if (!PRICING_MODES.includes(b.pricing_mode)) return { error: 'mode_prix_invalide' }; set('pricing_mode', b.pricing_mode); }
+  for (const k of ['min_qty', 'step_qty']) if (b[k] !== undefined) { if (!(Number(b[k]) > 0)) return { error: 'quantite_invalide' }; set(k, Number(b[k])); }
+  if (b.reference_weight_g !== undefined) {
+    const w = num(b.reference_weight_g);
+    if (w !== null && !(w > 0)) return { error: 'poids_invalide' };
+    set('reference_weight_g', w);
+  }
+  if (b.price_valid_until !== undefined) set('price_valid_until', b.price_valid_until || null);
+  for (const k of ['description', 'origin']) if (b[k] !== undefined) set(k, b[k] ? String(b[k]).slice(0, 1000) : null);
+  if (b.category_id !== undefined) set('category_id', b.category_id || null);
+  for (const k of ['active', 'is_wholesale', 'available']) if (b[k] !== undefined) set(k, !!b[k]);
+  return { patch: p };
+}
+
+async function cleanPackaging(product, b, partial) {
+  const p = {};
+  if (!partial || b.label !== undefined) { if (!String(b.label || '').trim()) return { error: 'nom_requis' }; p.label = String(b.label).trim().slice(0, 60); }
+  if (b.reference_weight_g !== undefined) {
+    const w = num(b.reference_weight_g);
+    if (w !== null && !(w > 0)) return { error: 'poids_invalide' };
+    p.reference_weight_g = w;
+  }
+  if (!partial || b.base_qty !== undefined || b.reference_weight_g !== undefined) {
+    const base = packagingBaseQty(product.unit, { base_qty: b.base_qty, reference_weight_g: b.reference_weight_g });
+    if (!(base > 0)) { if (!partial) return { error: 'quantite_invalide' }; }
+    else p.base_qty = Math.round(base * 1000) / 1000;
+  }
+  if (b.price_pi !== undefined) {
+    const v = num(b.price_pi);
+    if (v !== null && !(v > 0)) return { error: 'prix_invalide' };
+    p.price_pi = v;
+  }
+  if (b.image_url !== undefined) p.image_url = b.image_url || null;
+  if (b.price_valid_until !== undefined) p.price_valid_until = b.price_valid_until || null;
+  if (b.active !== undefined) p.active = !!b.active;
+  if (b.position !== undefined) p.position = Number(b.position) || 0;
+  return { patch: p };
+}
+
+const ownProduct = async (req, id) =>
+  (await db.from('products').select('*').eq('id', id).eq('seller_id', req.seller.id).maybeSingle()).data;
+
+const packagingEffective = (product, k) => (k.price_pi != null ? Number(k.price_pi) : round7(Number(product.price_pi) * Number(k.base_qty)));
+
 r.get('/seller/products', mySeller, async (req, res) => {
-  const { data } = await db.from('products').select('*, inventory(stock)').eq('seller_id', req.seller.id).order('created_at', { ascending: false });
+  const { data } = await db.from('products').select('*, inventory(stock), product_packagings(*), product_images(url, position)').eq('seller_id', req.seller.id).order('created_at', { ascending: false });
   res.json(data || []);
 });
 
 r.post('/seller/products', mySeller, validSeller, async (req, res) => {
   const b = req.body || {};
-  if (!b.name || !(Number(b.price_pi) > 0)) return res.status(400).json({ error: 'donnees_invalides' });
-  const { data: p, error } = await db.from('products').insert({
-    seller_id: req.seller.id, category_id: b.category_id || null, name: b.name, description: b.description,
-    price_pi: b.price_pi, unit: b.unit || 'kg', min_qty: b.min_qty || 1, step_qty: b.step_qty || 1,
-    origin: b.origin, is_wholesale: !!b.is_wholesale
-  }).select().single();
+  const c = cleanProduct(b, false);
+  if (c.error) return res.status(400).json({ error: c.error });
+  const { data: p, error } = await db.from('products').insert({ seller_id: req.seller.id, ...c.patch }).select().single();
   if (error) return res.status(400).json({ error: 'creation_produit' });
-  await db.from('inventory').insert({ product_id: p.id, stock: Number(b.stock) || 0 });
+  await db.from('inventory').insert({ product_id: p.id, stock: Math.max(0, Number(b.stock) || 0) });
   if (b.image_url) await db.from('product_images').insert({ product_id: p.id, url: b.image_url });
+  await logPrice({ productId: p.id, price: p.price_pi, validUntil: p.price_valid_until, reason: 'prix initial', userId: req.user.id });
+  for (const [i, k] of (Array.isArray(b.packagings) ? b.packagings : []).slice(0, 20).entries()) {
+    const pc = await cleanPackaging(p, k, false);
+    if (pc.error) continue;
+    const { data: row } = await db.from('product_packagings').insert({ product_id: p.id, position: i, ...pc.patch }).select().single();
+    if (row) await logPrice({ productId: p.id, packagingId: row.id, price: packagingEffective(p, row), reason: 'prix initial', userId: req.user.id });
+  }
   res.json(p);
 });
 
 r.patch('/seller/products/:id', mySeller, validSeller, async (req, res) => {
-  const { stock, ...rest } = req.body || {};
-  const allowed = ['name', 'description', 'price_pi', 'unit', 'min_qty', 'step_qty', 'origin', 'category_id', 'active', 'is_wholesale'];
-  const patch = Object.fromEntries(Object.entries(rest).filter(([k]) => allowed.includes(k)));
-  const { data: own } = await db.from('products').select('id').eq('id', req.params.id).eq('seller_id', req.seller.id).maybeSingle();
+  const { stock, image_url, ...rest } = req.body || {};
+  const own = await ownProduct(req, req.params.id);
   if (!own) return res.status(404).json({ error: 'introuvable' });
+  const c = cleanProduct(rest, true);
+  if (c.error) return res.status(400).json({ error: c.error });
+  const patch = c.patch;
+  const priceChanged = patch.price_pi !== undefined && Number(patch.price_pi) !== Number(own.price_pi);
+  if (priceChanged) patch.price_updated_at = new Date().toISOString();
   if (Object.keys(patch).length) await db.from('products').update(patch).eq('id', own.id);
-  if (stock !== undefined) await db.from('inventory').upsert({ product_id: own.id, stock: Number(stock), updated_at: new Date().toISOString() });
+  if (priceChanged || patch.price_valid_until !== undefined)
+    await logPrice({ productId: own.id, price: patch.price_pi ?? own.price_pi, validUntil: patch.price_valid_until ?? own.price_valid_until, reason: rest.reason || 'modification du prix', userId: req.user.id });
+  if (stock !== undefined && Number(stock) >= 0) await db.from('inventory').upsert({ product_id: own.id, stock: Number(stock), updated_at: new Date().toISOString() });
+  if (image_url) {
+    await db.from('product_images').delete().eq('product_id', own.id);
+    await db.from('product_images').insert({ product_id: own.id, url: image_url });
+  }
   res.json({ ok: true });
+});
+
+r.post('/seller/products/:id/packagings', mySeller, validSeller, async (req, res) => {
+  const own = await ownProduct(req, req.params.id);
+  if (!own) return res.status(404).json({ error: 'introuvable' });
+  const { count } = await db.from('product_packagings').select('*', { count: 'exact', head: true }).eq('product_id', own.id);
+  if ((count || 0) >= 20) return res.status(400).json({ error: 'trop_de_conditionnements' });
+  const c = await cleanPackaging(own, req.body || {}, false);
+  if (c.error) return res.status(400).json({ error: c.error });
+  const { data: row, error } = await db.from('product_packagings').insert({ product_id: own.id, position: count || 0, ...c.patch }).select().single();
+  if (error) return res.status(400).json({ error: 'creation_conditionnement' });
+  await logPrice({ productId: own.id, packagingId: row.id, price: packagingEffective(own, row), validUntil: row.price_valid_until, reason: 'prix initial', userId: req.user.id });
+  res.json(row);
+});
+
+r.patch('/seller/packagings/:id', mySeller, validSeller, async (req, res) => {
+  const { data: k } = await db.from('product_packagings').select('*').eq('id', req.params.id).maybeSingle();
+  const own = k && (await ownProduct(req, k.product_id));
+  if (!own) return res.status(404).json({ error: 'introuvable' });
+  const c = await cleanPackaging(own, req.body || {}, true);
+  if (c.error) return res.status(400).json({ error: c.error });
+  if (Object.keys(c.patch).length) await db.from('product_packagings').update(c.patch).eq('id', k.id);
+  const after = { ...k, ...c.patch };
+  if (packagingEffective(own, after) !== packagingEffective(own, k) || c.patch.price_valid_until !== undefined)
+    await logPrice({ productId: own.id, packagingId: k.id, price: packagingEffective(own, after), validUntil: after.price_valid_until, reason: req.body?.reason || 'modification du prix', userId: req.user.id });
+  res.json({ ok: true });
+});
+
+r.delete('/seller/packagings/:id', mySeller, validSeller, async (req, res) => {
+  const { data: k } = await db.from('product_packagings').select('id, product_id').eq('id', req.params.id).maybeSingle();
+  if (!k || !(await ownProduct(req, k.product_id))) return res.status(404).json({ error: 'introuvable' });
+  await db.from('product_packagings').update({ active: false }).eq('id', k.id); // désactivé, jamais effacé : les commandes passées le référencent
+  res.json({ ok: true });
+});
+
+r.get('/seller/products/:id/price-history', mySeller, async (req, res) => {
+  if (!(await ownProduct(req, req.params.id))) return res.status(404).json({ error: 'introuvable' });
+  const { data } = await db.from('price_history').select('*, product_packagings(label)').eq('product_id', req.params.id).order('created_at', { ascending: false }).limit(100);
+  res.json(data || []);
+});
+
+// Actualisation groupée des prix selon l'approvisionnement : +/- x % sur tous les produits (ou une sélection).
+r.post('/seller/prices/adjust', mySeller, validSeller, async (req, res) => {
+  const { percent, productIds, reason, valid_until } = req.body || {};
+  const pc = Number(percent);
+  if (!Number.isFinite(pc) || pc === 0 || pc < -90 || pc > 300) return res.status(400).json({ error: 'pourcentage_invalide' });
+  let q = db.from('products').select('*').eq('seller_id', req.seller.id);
+  if (Array.isArray(productIds) && productIds.length) q = q.in('id', productIds);
+  const { data: prods } = await q;
+  const k = 1 + pc / 100;
+  const why = reason || `approvisionnement ${pc > 0 ? '+' : ''}${pc} %`;
+  let n = 0;
+  for (const p of prods || []) {
+    const np = Math.max(0.0000001, round7(Number(p.price_pi) * k));
+    await db.from('products').update({ price_pi: np, price_updated_at: new Date().toISOString(), ...(valid_until ? { price_valid_until: valid_until } : {}) }).eq('id', p.id);
+    await logPrice({ productId: p.id, price: np, validUntil: valid_until, reason: why, userId: req.user.id });
+    const { data: packs } = await db.from('product_packagings').select('*').eq('product_id', p.id).eq('active', true).not('price_pi', 'is', null);
+    for (const pk of packs || []) {
+      const pp = Math.max(0.0000001, round7(Number(pk.price_pi) * k));
+      await db.from('product_packagings').update({ price_pi: pp }).eq('id', pk.id);
+      await logPrice({ productId: p.id, packagingId: pk.id, price: pp, validUntil: valid_until, reason: why, userId: req.user.id });
+    }
+    n++;
+  }
+  res.json({ updated: n });
+});
+
+// Pesée (poids variable) : le vendeur indique le poids exact ; le serveur calcule le montant définitif.
+r.post('/seller/order-items/:id/weigh', mySeller, validSeller, async (req, res) => {
+  const { weight, unit } = req.body || {};
+  const { data: it } = await db.from('order_items').select('*, orders(id, number, status, user_id, delivery_fee_pi)').eq('id', req.params.id).eq('seller_id', req.seller.id).maybeSingle();
+  if (!it || !['a_peser', 'pese'].includes(it.weigh_status)) return res.status(404).json({ error: 'introuvable' });
+  if (it.orders.status !== 'demande_poids') return res.status(409).json({ error: 'statut_invalide' });
+  const w = weighLine(it, weight, unit);
+  if (w.error) return res.status(400).json({ error: w.error });
+
+  const delta = Math.round((w.qty - Number(it.stock_qty ?? it.quantity)) * 1000) / 1000;
+  if (delta > 0) {
+    const { data: ok } = await db.rpc('reserve_stock', { p_product: it.product_id, p_qty: delta });
+    if (!ok) return res.status(409).json({ error: 'stock_insuffisant' });
+  } else if (delta < 0) await db.rpc('release_stock', { p_product: it.product_id, p_qty: -delta });
+
+  await db.from('order_items').update({
+    weighed_qty: w.qty, quantity: w.qty, stock_qty: w.qty, line_total_pi: w.total, weigh_status: 'pese', weighed_at: new Date().toISOString()
+  }).eq('id', it.id);
+
+  const { data: all } = await db.from('order_items').select('line_total_pi, weigh_status').eq('order_id', it.order_id);
+  let proposed = false;
+  if (!(all || []).some((x) => x.weigh_status === 'a_peser')) {
+    const subtotal = round7(all.reduce((s, x) => s + Number(x.line_total_pi), 0));
+    const total = round7(subtotal + Number(it.orders.delivery_fee_pi));
+    const { data: upd } = await db.from('orders').update({ subtotal_pi: subtotal, total_pi: total, status: 'montant_propose' }).eq('id', it.order_id).eq('status', 'demande_poids').select().maybeSingle();
+    if (upd) {
+      proposed = true;
+      await db.from('notifications').insert({ user_id: it.orders.user_id, title: 'Montant définitif à valider', body: `Commande ${it.orders.number} : acceptez le montant pour payer en Pi.` });
+    }
+  }
+  res.json({ ok: true, weighed_qty: w.qty, line_total_pi: w.total, amount_proposed: proposed });
+});
+
+// Envoi de photo (JPEG/PNG/WebP, 3 Mo max) vers le stockage Supabase. Le client redimensionne avant l'envoi.
+const IMG_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const magicOk = (b, t) =>
+  (t === 'image/jpeg' && b[0] === 0xff && b[1] === 0xd8) ||
+  (t === 'image/png' && b.subarray(0, 4).toString('hex') === '89504e47') ||
+  (t === 'image/webp' && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP');
+r.post('/uploads', express.raw({ type: Object.keys(IMG_TYPES), limit: '3mb' }), async (req, res) => {
+  const type = req.headers['content-type']?.split(';')[0];
+  const buf = req.body;
+  if (!IMG_TYPES[type] || !Buffer.isBuffer(buf) || !buf.length || !magicOk(buf, type)) return res.status(400).json({ error: 'image_invalide' });
+  let owner = 'admin';
+  if (req.user.role !== 'admin') {
+    const { data: s } = await db.from('sellers').select('id').eq('user_id', req.user.id).eq('status', 'valide').maybeSingle();
+    if (!s) return res.status(403).json({ error: 'vendeur_non_valide' });
+    owner = s.id;
+  }
+  const path = `${owner}/${crypto.randomUUID()}.${IMG_TYPES[type]}`;
+  const up = await db.storage.from('product-images').upload(path, buf, { contentType: type, upsert: false });
+  if (up.error) { console.error('upload: echec stockage'); return res.status(502).json({ error: 'stockage' }); }
+  res.json({ url: db.storage.from('product-images').getPublicUrl(path).data.publicUrl });
 });
 
 r.get('/seller/orders', mySeller, async (req, res) => {

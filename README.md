@@ -27,3 +27,13 @@ Implémenté, compilé : voir la liste dans le message de livraison. Non testé 
 du portefeuille de l'app, saisie uniquement dans Render, jamais dans le code ni dans un chat),
 `TEST_RECEIVE_AMOUNT` (0,1 par défaut, plafonné à 1). Réseau fixé sur Pi Testnet.
 Migration : `supabase/migration-test-receive.sql`. Tests : `cd server && npm test`.
+
+
+## Module vivriers (modes de vente, conditionnements, poids variable)
+
+- Migration : `supabase/migration-vivriers.sql` (idempotente, déjà appliquée au projet Supabase).
+- 13 modes de vente (kilogramme, gramme, litre, pièce, botte, tas, sachet, filet, panier, sac, carton, caisse, lot), unité de mesure, conditionnements par produit (poids de référence, prix, photo), stock dans l'unité du produit.
+- Calculs côté serveur uniquement (`server/pricing.js`, testé) : prix unitaire × quantité, conversions g/kg et ml/litre, promotions, stock consommé.
+- Prix : historique (`price_history`), validité, actualisation groupée ± %. Le prix appliqué est copié dans la ligne de commande (aucune modification rétroactive).
+- Poids variable : commande en « demande_poids » → le vendeur pèse (`/api/seller/order-items/:id/weigh`) → « montant_propose » → le client accepte → seulement alors « en_attente_paiement » et paiement Pi. Aucun paiement sur un montant approximatif.
+- Photos : envoi vers le bucket Supabase `product-images` (`/api/uploads`) ou bibliothèque `client/public/bibliotheque/`.

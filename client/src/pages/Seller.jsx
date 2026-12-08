@@ -1,9 +1,29 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../store.jsx';
-import { UNITS, STATUS, fmt } from '../constants.js';
+import { STATUS, fmt, fmtQty } from '../constants.js';
+import SellerCatalog from '../components/SellerCatalog.jsx';
 
-const EMPTY = { name: '', description: '', price_pi: '', unit: 'kg', stock: '', origin: '', category_id: '', image_url: '', is_wholesale: false };
+function Weigh({ item, done }) {
+  const { notify } = useApp();
+  const units = item.unit === 'kg' || item.unit === 'g' ? ['kg', 'g'] : item.unit === 'litre' ? ['litre', 'ml'] : [item.unit];
+  const [w, setW] = useState('');
+  const [u, setU] = useState(units[0]);
+  const send = async () => {
+    try {
+      const r = await api(`/seller/order-items/${item.id}/weigh`, { method: 'POST', body: { weight: Number(w), unit: u } });
+      notify(r.amount_proposed ? 'Montant définitif envoyé au client' : 'Poids enregistré');
+      setW(''); done();
+    } catch (e) { notify(e.message === 'stock_insuffisant' ? 'Stock insuffisant pour ce poids' : 'Poids invalide'); }
+  };
+  return (
+    <div className="two weigh">
+      <input type="number" min="0" step="0.001" placeholder={`Poids exact (${u})`} value={w} onChange={(e) => setW(e.target.value)} />
+      <select value={u} onChange={(e) => setU(e.target.value)}>{units.map((x) => <option key={x}>{x}</option>)}</select>
+      <button className="btn sm" disabled={!(Number(w) > 0)} onClick={send}>Envoyer le poids</button>
+    </div>
+  );
+}
 
 export default function Seller() {
   const { user, login, notify } = useApp();
@@ -12,7 +32,6 @@ export default function Seller() {
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState(null);
   const [cats, setCats] = useState([]);
-  const [form, setForm] = useState(EMPTY);
   const [shop, setShop] = useState({ shopName: '', description: '', city: '' });
 
   const load = async () => {
@@ -48,13 +67,6 @@ export default function Seller() {
     <div className="empty"><span>⏳</span><p><b>{seller.shop_name}</b> : demande {seller.status === 'suspendu' ? 'suspendue' : 'en attente de validation'} par l'administrateur.</p></div>
   );
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const add = async (e) => {
-    e.preventDefault();
-    try { await api('/seller/products', { method: 'POST', body: form }); notify('Produit publié'); setForm(EMPTY); load(); }
-    catch { notify('Vérifiez les champs du produit'); }
-  };
-  const patch = async (id, body) => { await api('/seller/products/' + id, { method: 'PATCH', body }); load(); };
   const advance = async (orderId, status) => {
     try { await api(`/orders/${orderId}/status`, { method: 'POST', body: { status } }); notify('Statut mis à jour'); load(); }
     catch { notify('Transition impossible'); }
@@ -76,35 +88,16 @@ export default function Seller() {
       {orders.map((o) => (
         <div className="order" key={o.id}>
           <div className="oh"><b>{o.orders.number}</b><span className={`st ${o.orders.status}`}>{STATUS[o.orders.status]}</span></div>
-          <small>{o.quantity} {o.unit} · {o.name} · {fmt(o.line_total_pi)}</small>
+          <small>
+            {o.packaging_label ? `${o.quantity} × ${o.packaging_label}` : fmtQty(o.quantity, o.unit)} · {o.name}
+            {o.weigh_status === 'a_peser' ? ` · demandé : ${fmtQty(o.requested_qty, o.unit)}, à peser` : ` · ${fmt(o.line_total_pi)}`}
+          </small>
+          {o.orders.status === 'demande_poids' && ['a_peser', 'pese'].includes(o.weigh_status) && <Weigh item={o} done={load} />}
           {NEXT[o.orders.status] && <button className="btn sm" onClick={() => advance(o.orders.id, NEXT[o.orders.status])}>Passer à : {STATUS[NEXT[o.orders.status]]}</button>}
         </div>
       ))}
 
-      <h3>Ajouter un produit</h3>
-      <form className="form" onSubmit={add}>
-        <input placeholder="Nom *" value={form.name} onChange={set('name')} required />
-        <textarea placeholder="Description" value={form.description} onChange={set('description')} />
-        <input placeholder="Prix en π *" type="number" step="0.0001" min="0" value={form.price_pi} onChange={set('price_pi')} required />
-        <select value={form.unit} onChange={set('unit')}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
-        <input placeholder="Stock" type="number" min="0" value={form.stock} onChange={set('stock')} />
-        <select value={form.category_id} onChange={set('category_id')}><option value="">Catégorie</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <input placeholder="Provenance (facultatif)" value={form.origin} onChange={set('origin')} />
-        <input placeholder="URL de la photo" value={form.image_url} onChange={set('image_url')} />
-        <label><input type="checkbox" checked={form.is_wholesale} onChange={set('is_wholesale')} /> Vente en gros</label>
-        <button className="btn full">Publier</button>
-      </form>
-
-      <h3>Mes produits</h3>
-      {products.map((p) => (
-        <div className="line" key={p.id}>
-          <div className="li"><b>{p.name}</b><small>{fmt(p.price_pi)} / {p.unit} · stock {p.inventory?.stock ?? 0}{!p.active && ' · masqué'}</small></div>
-          <div className="lp">
-            <button className="btn sm ghost" onClick={() => { const s = prompt('Nouveau stock', p.inventory?.stock ?? 0); if (s !== null && s !== '') patch(p.id, { stock: Number(s) }); }}>Stock</button>
-            <button className="btn sm ghost" onClick={() => patch(p.id, { active: !p.active })}>{p.active ? 'Masquer' : 'Publier'}</button>
-          </div>
-        </div>
-      ))}
+      <SellerCatalog products={products} cats={cats} reload={load} />
     </>
   );
 }
