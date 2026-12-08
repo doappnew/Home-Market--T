@@ -27,6 +27,7 @@ r.post('/seller/apply', async (req, res) => {
 });
 
 async function mySeller(req, res, next) {
+  if (req.user.role === 'admin') { req.isAdmin = true; req.seller = { id: null, status: 'valide', shop_name: 'Home Market' }; return next(); }
   const { data: s } = await db.from('sellers').select('*').eq('user_id', req.user.id).maybeSingle();
   if (!s) return res.status(403).json({ error: 'pas_vendeur' });
   req.seller = s;
@@ -93,13 +94,19 @@ async function cleanPackaging(product, b, partial) {
   return { patch: p };
 }
 
-const ownProduct = async (req, id) =>
-  (await db.from('products').select('*').eq('id', id).eq('seller_id', req.seller.id).maybeSingle()).data;
+// L'administrateur gère tous les produits ; un vendeur seulement les siens.
+const ownProduct = async (req, id) => {
+  let q = db.from('products').select('*').eq('id', id);
+  if (!req.isAdmin) q = q.eq('seller_id', req.seller.id);
+  return (await q.maybeSingle()).data;
+};
 
 const packagingEffective = (product, k) => (k.price_pi != null ? Number(k.price_pi) : round7(Number(product.price_pi) * Number(k.base_qty)));
 
 r.get('/seller/products', mySeller, async (req, res) => {
-  const { data } = await db.from('products').select('*, inventory(stock), product_packagings(*), product_images(url, position)').eq('seller_id', req.seller.id).order('created_at', { ascending: false });
+  let q = db.from('products').select('*, inventory(stock), product_packagings(*), product_images(url, position)').order('created_at', { ascending: false });
+  if (!req.isAdmin) q = q.eq('seller_id', req.seller.id);
+  const { data } = await q;
   res.json(data || []);
 });
 
@@ -107,7 +114,7 @@ r.post('/seller/products', mySeller, validSeller, async (req, res) => {
   const b = req.body || {};
   const c = cleanProduct(b, false);
   if (c.error) return res.status(400).json({ error: c.error });
-  const { data: p, error } = await db.from('products').insert({ seller_id: req.seller.id, ...c.patch }).select().single();
+  const { data: p, error } = await db.from('products').insert({ seller_id: req.seller.id || null, ...c.patch }).select().single();
   if (error) return res.status(400).json({ error: 'creation_produit' });
   await db.from('inventory').insert({ product_id: p.id, stock: Math.max(0, Number(b.stock) || 0) });
   if (b.image_url) await db.from('product_images').insert({ product_id: p.id, url: b.image_url });
@@ -185,7 +192,8 @@ r.post('/seller/prices/adjust', mySeller, validSeller, async (req, res) => {
   const { percent, productIds, reason, valid_until } = req.body || {};
   const pc = Number(percent);
   if (!Number.isFinite(pc) || pc === 0 || pc < -90 || pc > 300) return res.status(400).json({ error: 'pourcentage_invalide' });
-  let q = db.from('products').select('*').eq('seller_id', req.seller.id);
+  let q = db.from('products').select('*');
+  if (!req.isAdmin) q = q.eq('seller_id', req.seller.id);
   if (Array.isArray(productIds) && productIds.length) q = q.in('id', productIds);
   const { data: prods } = await q;
   const k = 1 + pc / 100;
@@ -209,7 +217,9 @@ r.post('/seller/prices/adjust', mySeller, validSeller, async (req, res) => {
 // Pesée (poids variable) : le vendeur indique le poids exact ; le serveur calcule le montant définitif.
 r.post('/seller/order-items/:id/weigh', mySeller, validSeller, async (req, res) => {
   const { weight, unit } = req.body || {};
-  const { data: it } = await db.from('order_items').select('*, orders(id, number, status, user_id, delivery_fee_pi)').eq('id', req.params.id).eq('seller_id', req.seller.id).maybeSingle();
+  let iq = db.from('order_items').select('*, orders(id, number, status, user_id, delivery_fee_pi)').eq('id', req.params.id);
+  if (!req.isAdmin) iq = iq.eq('seller_id', req.seller.id);
+  const { data: it } = await iq.maybeSingle();
   if (!it || !['a_peser', 'pese'].includes(it.weigh_status)) return res.status(404).json({ error: 'introuvable' });
   if (it.orders.status !== 'demande_poids') return res.status(409).json({ error: 'statut_invalide' });
   const w = weighLine(it, weight, unit);
@@ -262,7 +272,9 @@ r.post('/uploads', express.raw({ type: Object.keys(IMG_TYPES), limit: '3mb' }), 
 });
 
 r.get('/seller/orders', mySeller, async (req, res) => {
-  const { data } = await db.from('order_items').select('*, orders!inner(id, number, status, delivery_mode, address_snapshot, created_at)').eq('seller_id', req.seller.id).neq('orders.status', 'en_attente_paiement').order('id', { ascending: false }).limit(100);
+  let oq = db.from('order_items').select('*, orders!inner(id, number, status, delivery_mode, address_snapshot, created_at)').neq('orders.status', 'en_attente_paiement').order('id', { ascending: false }).limit(100);
+  oq = req.isAdmin ? oq.is('seller_id', null) : oq.eq('seller_id', req.seller.id);
+  const { data } = await oq;
   res.json(data || []);
 });
 

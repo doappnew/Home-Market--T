@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../store.jsx';
 import { STATUS, fmt } from '../constants.js';
+import SellerCatalog from '../components/SellerCatalog.jsx';
 
 export default function Admin() {
   const { user, notify } = useApp();
@@ -10,12 +11,14 @@ export default function Admin() {
   const [orders, setOrders] = useState([]);
   const [cats, setCats] = useState([]);
   const [catName, setCatName] = useState('');
+  const [products, setProducts] = useState([]);
 
   const load = () => {
     api('/admin/stats').then(setStats).catch(() => {});
     api('/admin/sellers').then(setSellers).catch(() => {});
     api('/admin/orders').then(setOrders).catch(() => {});
     api('/categories').then(setCats).catch(() => {});
+    api('/seller/products').then(setProducts).catch(() => {});
   };
   useEffect(() => { if (user?.role === 'admin') load(); }, [user]);
 
@@ -38,6 +41,8 @@ export default function Admin() {
     <>
       <h2>🛠️ Administration</h2>
       {T && <div className="stats grid4">{T.map(([l, v]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}</div>}
+
+      <SellerCatalog products={products} cats={cats} reload={load} />
 
       <h3>Boutiques</h3>
       {sellers.map((s) => (
