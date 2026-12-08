@@ -12,7 +12,7 @@ export const config = {
   piSandbox: process.env.PI_SANDBOX === 'true'
 };
 
-export const db = createClient(config.supabaseUrl, config.supabaseKey, {
+export const db = createClient(config.supabaseUrl, config.supabaseKey || 'cle-manquante', {
   auth: { persistSession: false }
 });
 

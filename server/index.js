@@ -10,9 +10,12 @@ import { config } from './lib.js';
 import shop from './routes-shop.js';
 import adminRoutes from './routes-admin.js';
 
-for (const k of ['PI_API_KEY', 'JWT_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY']) {
+for (const k of ['JWT_SECRET', 'SUPABASE_URL']) {
   if (!process.env[k]) { console.error(`Variable manquante : ${k}`); process.exit(1); }
 }
+// Les clés secrètes peuvent être ajoutées après le premier déploiement (l'URL sert à enregistrer l'app chez Pi).
+const missing = ['PI_API_KEY', 'SUPABASE_SERVICE_KEY'].filter((k) => !process.env[k]);
+if (missing.length) console.warn(`Configuration incomplète, API désactivée. Variables manquantes : ${missing.join(', ')}`);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -38,7 +41,10 @@ app.use(express.json({ limit: '100kb' }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 200 }));
 app.use('/api/auth', rateLimit({ windowMs: 60_000, limit: 20 }));
 
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, configured: missing.length === 0 }));
+app.use('/api', (_req, res, next) =>
+  missing.length ? res.status(503).json({ error: 'configuration_incomplete' }) : next()
+);
 app.use('/api', shop);
 app.use('/api', adminRoutes);
 
