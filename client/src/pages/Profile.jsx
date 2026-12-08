@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useApp } from '../store.jsx';
+import TestReceive from '../components/TestReceive.jsx';
 
 export default function Profile() {
   const { user, login, logout } = useApp();
@@ -20,6 +21,7 @@ export default function Profile() {
         <Link to="/vendeur">🏪 Espace vendeur</Link>
         {user.role === 'admin' && <Link to="/admin">🛠️ Administration</Link>}
       </div>
+      <TestReceive />
       <button className="btn ghost full" onClick={logout}>Déconnexion</button>
     </>
   );

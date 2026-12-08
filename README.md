@@ -21,3 +21,9 @@ côté serveur ; clés jamais côté navigateur ; rôle relu en base à chaque a
 
 ## État
 Implémenté, compilé : voir la liste dans le message de livraison. Non testé en conditions réelles Pi.
+
+## Test de réception Pi (Testnet, 5 pionniers)
+Éteint par défaut. Variables Render : `TEST_RECEIVE_ENABLED=1`, `PI_API_KEY`, `WALLET_PRIVATE_SEED` (phrase secrète
+du portefeuille de l'app, saisie uniquement dans Render, jamais dans le code ni dans un chat),
+`TEST_RECEIVE_AMOUNT` (0,1 par défaut, plafonné à 1). Réseau fixé sur Pi Testnet.
+Migration : `supabase/migration-test-receive.sql`. Tests : `cd server && npm test`.

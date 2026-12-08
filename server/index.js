@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './lib.js';
 import shop from './routes-shop.js';
 import adminRoutes from './routes-admin.js';
+import { mountTestReceive } from './test-receive/index.js';
 
 for (const k of ['JWT_SECRET', 'SUPABASE_URL']) {
   if (!process.env[k]) { console.error(`Variable manquante : ${k}`); process.exit(1); }
@@ -45,6 +46,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, configured: missing.l
 app.use('/api', (_req, res, next) =>
   missing.length ? res.status(503).json({ error: 'configuration_incomplete' }) : next()
 );
+mountTestReceive(app);
 app.use('/api', shop);
 app.use('/api', adminRoutes);
 
