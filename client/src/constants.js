@@ -65,4 +65,18 @@ export const LIBRARY_GROUPS = [
     ['poisson-fume-sachets', 'Poisson fumé en sachets'], ['poisson-fume-empile', 'Poisson fumé'], ['poisson-fume-paniers', 'Poisson fumé en paniers'],
     ['poisson-frais-feuille-banane', 'Poisson frais'], ['crevettes-sechees-sachets', 'Crevettes séchées en sachets'], ['crevettes-sacs-zip', 'Crevettes séchées en sacs']])
 ];
+// Photos supplémentaires, ajoutées à leur catégorie
+const EXTRA = {
+  'Légumes et condiments': [['oignons-blancs-etal', 'Oignons blancs (étal)'], ['tomates-calibres', 'Tomates calibrées'], ['tomates-cerises-barquettes', 'Tomates cerises'], ['sachets-ail-gingembre-oignon', 'Ail, gingembre, oignon en sachets']],
+  'Épices et assaisonnements': [['gingembre-ail-poudre', 'Gingembre et ail en poudre'], ['piment-moulu-sachet', 'Piment moulu'], ['sachets-piment', 'Piment en sachets'], ['sachets-epices-1', 'Épices en sachets 1'], ['sachets-epices-2', 'Épices en sachets 2'], ['sachets-epices-3', 'Épices en sachets 3'], ['sachets-epices-4', 'Épices en sachets 4'], ['sachets-epices-5', 'Épices en sachets 5'], ['sachets-epices-6', 'Épices en sachets 6']],
+  'Céréales et grains': [['marque-garri', 'Gari'], ['marque-farines-1', 'Farines 1'], ['marque-farines-2', 'Farines 2'], ['marque-farines-3', 'Farines 3'], ['marque-farines-4', 'Farines 4'], ['marque-farines-5', 'Farines 5'], ['marque-fonio-2', 'Fonio'], ['marque-fonio-kraft', 'Fonio (sac kraft)'], ['marque-sacs-kraft', 'Céréales en sacs kraft'], ['marque-sacs-ferme', 'Farines et grains (ferme)']],
+  'Légumineuses et oléagineux': [['marque-agrotopos', 'Légumineuses en sachets'], ['marque-bio-1', 'Haricots bio'], ['marque-campo-largo', 'Haricots en paquets'], ['marque-hh-grocery', 'Légumineuses en paquets'], ['marque-wisefoods', 'Graines (étal) 1'], ['marque-wisefoods-2', 'Graines (étal) 2'], ['texte-graines-100g', 'Graines 100 g'], ['texte-graines-russe', 'Graines en sachets 1'], ['texte-graines-sacs', 'Graines en sachets 2']],
+  'Tubercules et féculents': [['etiquette-prix-tubercules', 'Tubercules (étal)'], ['marque-igname-bassines', 'Igname en bassines'], ['personnes-marche-igname', 'Igname (marché) 1'], ['personnes-marche-igname-2', 'Igname (marché) 2'], ['personnes-marche-igname-3', 'Igname (marché) 3'], ['personnes-marche-tubercules', 'Tubercules (marché)']],
+  'Protéines et produits animaux': [['etiquette-prix-crevettes', 'Crevettes séchées (étal)'], ['etiquette-prix-poisson-fume', 'Poisson fumé (étal)'], ['etiquette-prix-tilapia', 'Tilapia frais'], ['personnes-poisson-fume-marche', 'Poisson fumé (marché)']]
+};
+for (const g of LIBRARY_GROUPS) g.photos.push(...(EXTRA[g.cat] || []).map(([f, label]) => ({ url: `/bibliotheque/${f}.jpg`, label })));
+LIBRARY_GROUPS.push(G('Huiles et matières grasses', '🛢️', [
+  ['marque-huile-laziz', 'Huile végétale'], ['marque-huile-bidons-verts', 'Huile végétale en bidons'], ['marque-huile-rouge-unifresh', 'Huile rouge'], ['marque-huile-rouge-1', 'Huile rouge (bouteilles)'],
+  ['marque-huile-rouge-2', 'Huile rouge (petites bouteilles)'], ['marque-huile-rouge-bidons', 'Huile rouge en bidons'], ['marque-huiles-akv', "Huile d'arachide et de coco"],
+  ['marque-huiles-nutrioil', "Huile d'arachide et de sésame"], ['marque-huiles-pintola', 'Huiles pressées'], ['marque-huiles-yaka', 'Huiles de sésame, arachide, coco'], ['etiquette-prix-huiles-rayon', 'Huiles (rayon)']]));
 export const LIBRARY = LIBRARY_GROUPS.flatMap((g) => g.photos);
