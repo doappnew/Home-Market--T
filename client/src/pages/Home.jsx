@@ -4,9 +4,9 @@ import { api } from '../api.js';
 import ProductCard from '../components/ProductCard.jsx';
 
 const BANNERS = [
-  { t: 'Votre marché, au bout des doigts !', s: 'Produits vivriers livrés chez vous' },
-  { t: 'Ravitaillement en gros', s: 'Sacs, cartons, caisses et lots' },
-  { t: 'Payez simplement en Pi', s: 'Rapide et sécurisé' }
+  { t: 'Votre marché, au bout des doigts !', s: 'Produits vivriers livrés chez vous', img: 'legumes-varies' },
+  { t: 'Ravitaillement en gros', s: 'Sacs, cartons, caisses et lots', img: 'legumineuses-sacs-marche' },
+  { t: 'Payez simplement en Pi', s: 'Rapide et sécurisé', img: 'fruits-etal' }
 ];
 
 function Section({ title, list }) {
@@ -42,7 +42,7 @@ export default function Home() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un produit…" aria-label="Rechercher" />
         <button className="btn" aria-label="Lancer la recherche">🔍</button>
       </form>
-      <div className="banner" key={b}>
+      <div className="banner" key={b} style={{ backgroundImage: `linear-gradient(100deg, rgba(10,60,30,.72) 0%, rgba(10,60,30,.35) 55%, rgba(10,60,30,.05) 100%), url(/bibliotheque/${BANNERS[b].img}.jpg)` }}>
         <strong>{BANNERS[b].t}</strong>
         <span>{BANNERS[b].s}</span>
       </div>
