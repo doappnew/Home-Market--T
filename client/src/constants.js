@@ -39,17 +39,30 @@ export const cartItem = (p, pack, qty) => ({
   variable: p.pricing_mode === 'poids_variable', pack: !!pack
 });
 
-// Photos prêtes à l'emploi (dossier public/bibliotheque)
-export const LIBRARY = [
-  ['tomate', 'Tomate'], ['tomates-en-filet', 'Tomates en filet'], ['tomates-barquettes', 'Tomates en barquettes'],
-  ['oignon-jaune', 'Oignon'], ['oignons-rouges-et-blancs', 'Oignons rouges et blancs'], ['oignons-sacs-papier', 'Oignons en sacs'], ['echalote', 'Échalote'],
-  ['ail', 'Ail'], ['ail-echalote-gingembre', 'Ail, échalote, gingembre'], ['gingembre-sacs', 'Gingembre'], ['gingembre-ail-barquettes', 'Gingembre et ail'],
-  ['piment-rouge', 'Piment rouge'], ['piments-sachets', 'Piments en sachets'], ['piments-sachets-transparents', 'Piments en sachets (vrac)'], ['piments-feuille-bananier', 'Piments en feuille'],
-  ['poivron-rouge', 'Poivron rouge'], ['poivron-vert', 'Poivron vert'], ['carotte-botte', 'Carottes'],
-  ['concombre', 'Concombre'], ['laitue', 'Laitue'], ['chou-fleur', 'Chou-fleur'], ['chou-de-savoie', 'Chou de Savoie'], ['choux-fleurs-salades', 'Choux et salades'],
-  ['gombo-panier', 'Gombo en panier'], ['gombo-bottes', 'Gombo en bottes'], ['gombo-vrac', 'Gombo en vrac'],
-  ['persil-botte', 'Persil en botte'], ['coriandre-persil', 'Coriandre et persil'], ['coriandre-bottes', 'Coriandre en bottes'], ['coriandre-marche', 'Coriandre (marché)'],
-  ['legumes-feuilles-marche', 'Légumes-feuilles'], ['legumes-varies', 'Légumes variés'], ['legumes-panier', 'Panier de légumes'], ['legumes-verts', 'Légumes verts'],
-  ['fruits-etal', 'Fruits (étal)'], ['mangues-bananes-oranges', 'Mangues, bananes, oranges'],
-  ['sacs-grains-transparents', 'Grains en sacs transparents'], ['farines-sachets-transparents', 'Farines en sachets'], ['haricots-sacs-marche', 'Haricots en sacs (marché)'], ['haricots-sacs-gros-plan', 'Haricots en sacs'], ['legumineuses-sachets-assortis', 'Légumineuses assorties'], ['haricots-niebe-sachets', 'Haricots et niébé en sachets'], ['legumineuses-sacs-marche', 'Légumineuses en sacs'], ['manioc-bol', 'Manioc'], ['manioc-coupe-tranches', 'Manioc en morceaux'], ['tubercules-paniers', 'Tubercules en paniers'], ['patate-douce-manioc', 'Patate douce et manioc'], ['manioc-epluche', 'Manioc épluché'], ['manioc-patate-douce-etal', 'Manioc et patate douce (étal)'], ['taro-balance', 'Taro (balance)'], ['igname-patate-douce-etal', 'Igname et patate douce'], ['poisson-fume-sachets', 'Poisson fumé en sachets'], ['poisson-frais-feuille-banane', 'Poisson frais'], ['crevettes-sechees-sachets', 'Crevettes séchées en sachets'], ['poisson-fume-empile', 'Poisson fumé'], ['crevettes-sacs-zip', 'Crevettes séchées en sacs'], ['poisson-fume-paniers', 'Poisson fumé en paniers']
-].map(([f, label]) => ({ url: `/bibliotheque/${f}.jpg`, label }));
+// Photos prêtes à l'emploi (dossier public/bibliotheque), rangées par catégorie
+const G = (cat, icon, items) => ({ cat, icon, photos: items.map(([f, label]) => ({ url: `/bibliotheque/${f}.jpg`, label })) });
+export const LIBRARY_GROUPS = [
+  G('Légumes et condiments', '🥬', [
+    ['tomate', 'Tomate'], ['tomates-en-filet', 'Tomates en filet'], ['tomates-barquettes', 'Tomates en barquettes'],
+    ['oignon-jaune', 'Oignon'], ['oignons-rouges-et-blancs', 'Oignons rouges et blancs'], ['oignons-sacs-papier', 'Oignons en sacs'], ['echalote', 'Échalote'],
+    ['ail', 'Ail'], ['ail-echalote-gingembre', 'Ail, échalote, gingembre'], ['gingembre-sacs', 'Gingembre'], ['gingembre-ail-barquettes', 'Gingembre et ail'],
+    ['poivron-rouge', 'Poivron rouge'], ['poivron-vert', 'Poivron vert'], ['carotte-botte', 'Carottes'], ['concombre', 'Concombre'],
+    ['laitue', 'Laitue'], ['chou-fleur', 'Chou-fleur'], ['chou-de-savoie', 'Chou de Savoie'], ['choux-fleurs-salades', 'Choux et salades'],
+    ['gombo-panier', 'Gombo en panier'], ['gombo-bottes', 'Gombo en bottes'], ['gombo-vrac', 'Gombo en vrac'],
+    ['persil-botte', 'Persil en botte'], ['coriandre-persil', 'Coriandre et persil'], ['coriandre-bottes', 'Coriandre en bottes'], ['coriandre-marche', 'Coriandre (marché)'],
+    ['legumes-feuilles-marche', 'Légumes-feuilles'], ['legumes-varies', 'Légumes variés'], ['legumes-panier', 'Panier de légumes'], ['legumes-verts', 'Légumes verts']]),
+  G('Fruits', '🍍', [['fruits-etal', 'Fruits (étal)'], ['mangues-bananes-oranges', 'Mangues, bananes, oranges']]),
+  G('Épices et assaisonnements', '🌶️', [
+    ['piment-rouge', 'Piment rouge'], ['piments-sachets', 'Piments en sachets'], ['piments-sachets-transparents', 'Piments en sachets (vrac)'], ['piments-feuille-bananier', 'Piments en feuille']]),
+  G('Céréales et grains', '🌾', [['sacs-grains-transparents', 'Grains en sacs transparents'], ['farines-sachets-transparents', 'Farines en sachets']]),
+  G('Légumineuses et oléagineux', '🫘', [
+    ['haricots-sacs-marche', 'Haricots en sacs (marché)'], ['haricots-sacs-gros-plan', 'Haricots en sacs'], ['haricots-niebe-sachets', 'Haricots et niébé en sachets'],
+    ['legumineuses-sachets-assortis', 'Légumineuses assorties'], ['legumineuses-sacs-marche', 'Légumineuses en sacs']]),
+  G('Tubercules et féculents', '🍠', [
+    ['manioc-bol', 'Manioc'], ['manioc-coupe-tranches', 'Manioc en morceaux'], ['manioc-epluche', 'Manioc épluché'], ['manioc-patate-douce-etal', 'Manioc et patate douce (étal)'],
+    ['patate-douce-manioc', 'Patate douce et manioc'], ['igname-patate-douce-etal', 'Igname et patate douce'], ['taro-balance', 'Taro (balance)'], ['tubercules-paniers', 'Tubercules en paniers']]),
+  G('Protéines et produits animaux', '🐟', [
+    ['poisson-fume-sachets', 'Poisson fumé en sachets'], ['poisson-fume-empile', 'Poisson fumé'], ['poisson-fume-paniers', 'Poisson fumé en paniers'],
+    ['poisson-frais-feuille-banane', 'Poisson frais'], ['crevettes-sechees-sachets', 'Crevettes séchées en sachets'], ['crevettes-sacs-zip', 'Crevettes séchées en sacs']])
+];
+export const LIBRARY = LIBRARY_GROUPS.flatMap((g) => g.photos);

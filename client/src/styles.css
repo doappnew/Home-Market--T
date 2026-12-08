@@ -92,7 +92,7 @@ label { display: grid; gap: 4px; font-size: .85rem; color: var(--mut); } label.c
 .picker { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: center; background: #fff; border: 1.5px dashed var(--line); border-radius: var(--r); padding: 10px; }
 .pv { width: 84px; height: 84px; border-radius: 10px; background: var(--g100); display: grid; place-items: center; overflow: hidden; font-size: 1.6rem; } .pv img { width: 100%; height: 100%; object-fit: cover; }
 .pa { display: grid; gap: 6px; justify-items: start; } .pa .btn { display: inline-block; } .err { color: #991b1b; }
-.lib { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lib { grid-column: 1 / -1; display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; } .libg h4 { margin: 0 0 6px; font-size: .85rem; } .libgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .lib button { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; padding: 4px; cursor: pointer; display: grid; gap: 2px; font-size: .7rem; } .lib img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
 .subform { display: grid; gap: 8px; background: var(--g100); border-radius: var(--r); padding: 10px; }
 .manage { background: #fff; border-radius: var(--r); padding: 12px; margin: -4px 0 10px; display: grid; gap: 8px; } .manage h4 { margin: 8px 0 0; color: var(--g900); }

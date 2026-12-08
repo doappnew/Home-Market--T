@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { uploadImage } from '../api.js';
-import { LIBRARY } from '../constants.js';
+import { LIBRARY_GROUPS } from '../constants.js';
 
 // Réduit la photo (1200 px max, JPEG) avant l'envoi : rapide sur mobile, bien sous la limite de 3 Mo.
 function shrink(file, max = 1200) {
@@ -51,10 +51,17 @@ export default function ImagePicker({ value, onChange, label = 'Photo' }) {
       </div>
       {lib && (
         <div className="lib">
-          {LIBRARY.map((l) => (
-            <button type="button" key={l.url} onClick={() => { onChange(l.url); setLib(false); }} title={l.label}>
-              <img src={l.url} alt={l.label} loading="lazy" /><small>{l.label}</small>
-            </button>
+          {LIBRARY_GROUPS.map((g) => (
+            <section key={g.cat} className="libg">
+              <h4>{g.icon} {g.cat}</h4>
+              <div className="libgrid">
+                {g.photos.map((l) => (
+                  <button type="button" key={l.url} onClick={() => { onChange(l.url); setLib(false); }} title={l.label}>
+                    <img src={l.url} alt={l.label} loading="lazy" /><small>{l.label}</small>
+                  </button>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
