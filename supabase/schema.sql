@@ -43,7 +43,7 @@ create table if not exists products (
   name text not null,
   description text,
   price_pi numeric(18,7) not null check (price_pi > 0),
-  unit text not null default 'kg' check (unit in ('kg','g','litre','sac','carton','piece','lot')),
+  unit text not null default 'kg' check (unit in ('kg','g','litre','sac','carton','caisse','piece','lot')),
   min_qty numeric(12,3) not null default 1,
   step_qty numeric(12,3) not null default 1,
   origin text,
@@ -210,7 +210,7 @@ end $$;
 
 -- ============ RÉSERVATION DE STOCK ATOMIQUE ============
 create or replace function reserve_stock(p_product uuid, p_qty numeric)
-returns boolean language plpgsql as $$
+returns boolean language plpgsql set search_path = public as $$
 begin
   update inventory set stock = stock - p_qty, updated_at = now()
   where product_id = p_product and stock >= p_qty;
@@ -218,10 +218,13 @@ begin
 end $$;
 
 create or replace function release_stock(p_product uuid, p_qty numeric)
-returns void language plpgsql as $$
+returns void language plpgsql set search_path = public as $$
 begin
   update inventory set stock = stock + p_qty, updated_at = now() where product_id = p_product;
 end $$;
+
+revoke execute on function reserve_stock(uuid, numeric) from public, anon, authenticated;
+revoke execute on function release_stock(uuid, numeric) from public, anon, authenticated;
 
 -- ============ CATÉGORIES INITIALES ============
 insert into categories (name, slug, icon, position) values
@@ -235,5 +238,6 @@ insert into categories (name, slug, icon, position) values
  ('Protéines et produits animaux','proteines','🐟',8),
  ('Produits alimentaires transformés','transformes','🥫',9),
  ('Produits locaux et dérivés','locaux','🏺',10),
- ('Boissons et consommation','boissons','🥤',11)
+ ('Boissons et consommation','boissons','🥤',11),
+ ('Ravitaillement en gros','ravitaillement','📦',12)
 on conflict (slug) do nothing;
