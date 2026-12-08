@@ -41,8 +41,14 @@ export const cartItem = (p, pack, qty) => ({
 
 // Photos prêtes à l'emploi (dossier public/bibliotheque)
 export const LIBRARY = [
-  ['tomate', 'Tomate'], ['tomates-en-filet', 'Tomates en filet'], ['oignon-jaune', 'Oignon'], ['echalote', 'Échalote'], ['ail', 'Ail'],
-  ['piment-rouge', 'Piment rouge'], ['poivron-rouge', 'Poivron rouge'], ['poivron-vert', 'Poivron vert'], ['carotte-botte', 'Carottes'],
-  ['concombre', 'Concombre'], ['laitue', 'Laitue'], ['chou-fleur', 'Chou-fleur'], ['chou-de-savoie', 'Chou de Savoie'],
-  ['persil-botte', 'Persil en botte'], ['legumes-verts', 'Légumes verts']
+  ['tomate', 'Tomate'], ['tomates-en-filet', 'Tomates en filet'], ['tomates-barquettes', 'Tomates en barquettes'],
+  ['oignon-jaune', 'Oignon'], ['oignons-rouges-et-blancs', 'Oignons rouges et blancs'], ['oignons-sacs-papier', 'Oignons en sacs'], ['echalote', 'Échalote'],
+  ['ail', 'Ail'], ['ail-echalote-gingembre', 'Ail, échalote, gingembre'], ['gingembre-sacs', 'Gingembre'], ['gingembre-ail-barquettes', 'Gingembre et ail'],
+  ['piment-rouge', 'Piment rouge'], ['piments-sachets', 'Piments en sachets'], ['piments-sachets-transparents', 'Piments en sachets (vrac)'], ['piments-feuille-bananier', 'Piments en feuille'],
+  ['poivron-rouge', 'Poivron rouge'], ['poivron-vert', 'Poivron vert'], ['carotte-botte', 'Carottes'],
+  ['concombre', 'Concombre'], ['laitue', 'Laitue'], ['chou-fleur', 'Chou-fleur'], ['chou-de-savoie', 'Chou de Savoie'], ['choux-fleurs-salades', 'Choux et salades'],
+  ['gombo-panier', 'Gombo en panier'], ['gombo-bottes', 'Gombo en bottes'], ['gombo-vrac', 'Gombo en vrac'],
+  ['persil-botte', 'Persil en botte'], ['coriandre-persil', 'Coriandre et persil'], ['coriandre-bottes', 'Coriandre en bottes'], ['coriandre-marche', 'Coriandre (marché)'],
+  ['legumes-feuilles-marche', 'Légumes-feuilles'], ['legumes-varies', 'Légumes variés'], ['legumes-panier', 'Panier de légumes'], ['legumes-verts', 'Légumes verts'],
+  ['fruits-etal', 'Fruits (étal)'], ['mangues-bananes-oranges', 'Mangues, bananes, oranges']
 ].map(([f, label]) => ({ url: `/bibliotheque/${f}.jpg`, label }));
