@@ -1,0 +1,47 @@
+import { Routes, Route, NavLink, Link } from 'react-router-dom';
+import { useApp } from './store.jsx';
+import Logo from './components/Logo.jsx';
+import Home from './pages/Home.jsx';
+import Categories from './pages/Categories.jsx';
+import Product from './pages/Product.jsx';
+import Cart from './pages/Cart.jsx';
+import Orders from './pages/Orders.jsx';
+import Profile from './pages/Profile.jsx';
+import Seller from './pages/Seller.jsx';
+import Admin from './pages/Admin.jsx';
+
+export default function App() {
+  const { count, toast, user, login } = useApp();
+  return (
+    <div className="app">
+      <header className="top">
+        <Link to="/"><Logo /></Link>
+        {user ? (
+          <Link to="/profil" className="who">👤 {user.username}</Link>
+        ) : (
+          <button className="btn sm ghost" onClick={login}>Connexion Pi</button>
+        )}
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/categories" element={<Categories />} />
+          <Route path="/produit/:id" element={<Product />} />
+          <Route path="/panier" element={<Cart />} />
+          <Route path="/commandes" element={<Orders />} />
+          <Route path="/profil" element={<Profile />} />
+          <Route path="/vendeur" element={<Seller />} />
+          <Route path="/admin" element={<Admin />} />
+        </Routes>
+      </main>
+      {toast && <div className="toast" role="status">{toast}</div>}
+      <nav className="tabs">
+        <NavLink to="/" end>🏠<span>Accueil</span></NavLink>
+        <NavLink to="/categories">🗂️<span>Catégories</span></NavLink>
+        <NavLink to="/panier">🛒<span>Panier</span>{count > 0 && <b className="badge">{count}</b>}</NavLink>
+        <NavLink to="/commandes">📦<span>Commandes</span></NavLink>
+        <NavLink to="/profil">👤<span>Profil</span></NavLink>
+      </nav>
+    </div>
+  );
+}
