@@ -10,6 +10,7 @@ export default function Profile() {
       <p>Connectez-vous avec votre compte Pi pour commander, suivre vos commandes et vendre vos produits.</p>
       <button className="btn" onClick={login}>Connexion Pi</button>
       <small className="muted">À ouvrir dans le Pi Browser.</small>
+      <p className="legalLinks"><Link to="/conditions">Conditions d'utilisation</Link> · <Link to="/confidentialite">Confidentialité</Link></p>
     </div>
   );
   return (
@@ -23,6 +24,7 @@ export default function Profile() {
       </div>
       <TestReceive />
       <button className="btn ghost full" onClick={logout}>Déconnexion</button>
+      <p className="legalLinks"><Link to="/conditions">Conditions d'utilisation</Link> · <Link to="/confidentialite">Confidentialité</Link></p>
     </>
   );
 }

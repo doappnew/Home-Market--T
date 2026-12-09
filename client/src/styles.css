@@ -98,3 +98,5 @@ label { display: grid; gap: 4px; font-size: .85rem; color: var(--mut); } label.c
 .manage { background: #fff; border-radius: var(--r); padding: 12px; margin: -4px 0 10px; display: grid; gap: 8px; } .manage h4 { margin: 8px 0 0; color: var(--g900); }
 .hist { display: grid; gap: 4px; } .hist div { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 6px; align-items: center; font-size: .82rem; border-bottom: 1px solid var(--line); padding: 4px 0; } .hist small:last-child { grid-column: 1 / -1; }
 .st.demande_poids, .st.montant_propose { background: #fef9c3; color: #854d0e; }
+
+.legal { line-height: 1.55; } .legal h3 { margin: 18px 0 6px; font-size: 1rem; color: var(--g800, #14532d); } .legal ul { padding-left: 20px; } .legalLinks { text-align: center; font-size: .85rem; margin-top: 16px; } .legalLinks a { color: #166534; }

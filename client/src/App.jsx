@@ -1,3 +1,4 @@
+import { Privacy, Terms } from './pages/Legal.jsx';
 import { Routes, Route, NavLink, Link } from 'react-router-dom';
 import { useApp } from './store.jsx';
 import Logo from './components/Logo.jsx';
@@ -32,6 +33,8 @@ export default function App() {
           <Route path="/profil" element={<Profile />} />
           <Route path="/vendeur" element={<Seller />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/confidentialite" element={<Privacy />} />
+          <Route path="/conditions" element={<Terms />} />
         </Routes>
       </main>
       {toast && <div className="toast" role="status">{toast}</div>}
