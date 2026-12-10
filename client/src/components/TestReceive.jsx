@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../store.jsx';
+import { askReceiveScopes } from '../pi.js';
 
 const MESSAGES = {
   desactive: 'Le test n\'est pas actif pour le moment.',
@@ -13,6 +14,7 @@ const MESSAGES = {
   creation_paiement: 'Pi a refusé de créer l\'envoi. Réessayez plus tard.',
   envoi_impossible: 'L\'envoi a échoué, rien n\'a été débité. Vous pouvez réessayer.',
   a_verifier: 'Résultat incertain : l\'équipe vérifie. Ne recommencez pas.',
+  autorisation: 'Autorisez l\'accès à votre portefeuille Pi (wallet) puis réessayez.',
   erreur_serveur: 'Erreur du serveur. Réessayez plus tard.'
 };
 
@@ -33,6 +35,7 @@ export default function TestReceive() {
   const go = async () => {
     setBusy(true); setMsg('');
     try {
+      try { await askReceiveScopes(); } catch { setMsg(MESSAGES.autorisation); setBusy(false); return; }
       const r = await api('/test-receive', { method: 'POST' });
       notify(r.status === 'complete' ? 'Envoi de test reçu !' : 'Envoi parti, finalisation en cours');
     } catch (e) {

@@ -41,3 +41,11 @@ export function payOrder(order, { onDone, onCancel, onError }) {
     }
   );
 }
+
+// Le test de réception (paiement application -> pionnier) exige la permission wallet_address :
+// sans elle, Pi répond « missing_scope ». On la demande juste avant l'envoi, dans la même session.
+export async function askReceiveScopes() {
+  if (!hasPi()) throw new Error('pi_browser_requis');
+  init();
+  await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
+}
