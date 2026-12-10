@@ -324,6 +324,34 @@ r.get('/admin/stats', admin, async (_req, res) => {
   });
 });
 
+// Statistiques par période : mensuelles (12 derniers mois) ou semestrielles (6 derniers semestres).
+import { periodKeys, periodOf } from './periods.js';
+const PAID = ['payee', 'acceptee', 'en_preparation', 'en_livraison', 'livree'];
+r.get('/admin/stats/periods', admin, async (req, res) => {
+  const by = req.query.by === 'semester' ? 'semester' : 'month';
+  const keys = periodKeys(by);
+  const rows = Object.fromEntries(keys.map((k) => [k, { period: k, orders: 0, sales_pi: 0, delivered: 0, commissions_pi: 0 }]));
+  const { data: orders } = await db.from('orders').select('id, status, total_pi, created_at').in('status', [...PAID, 'annulee']).order('created_at', { ascending: false }).limit(5000);
+  const ids = [];
+  for (const o of orders || []) {
+    const row = rows[periodOf(by, o.created_at)];
+    if (!row || o.status === 'annulee') continue;
+    row.orders++; row.sales_pi = round7(row.sales_pi + Number(o.total_pi));
+    if (o.status === 'livree') row.delivered++;
+    ids.push(o.id);
+  }
+  const { data: com } = await db.from('commissions').select('commission_pi, created_at').order('created_at', { ascending: false }).limit(5000);
+  for (const c of com || []) { const row = rows[periodOf(by, c.created_at)]; if (row) row.commissions_pi = round7(row.commissions_pi + Number(c.commission_pi)); }
+  let top = [];
+  if (ids.length) {
+    const { data: items } = await db.from('order_items').select('name, line_total_pi').in('order_id', ids.slice(0, 1000));
+    const agg = {};
+    for (const i of items || []) { const a = (agg[i.name] ||= { name: i.name, sales_pi: 0, count: 0 }); a.sales_pi = round7(a.sales_pi + Number(i.line_total_pi || 0)); a.count++; }
+    top = Object.values(agg).sort((a, b) => b.sales_pi - a.sales_pi).slice(0, 5);
+  }
+  res.json({ by, periods: keys.map((k) => rows[k]), top });
+});
+
 r.get('/admin/sellers', admin, async (_req, res) => {
   const { data } = await db.from('sellers').select('*, users(username)').order('created_at', { ascending: false });
   res.json(data || []);

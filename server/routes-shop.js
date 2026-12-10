@@ -1,3 +1,4 @@
+import { cleanAddress } from './address.js';
 import { Router } from 'express';
 import { db, config, piFetch, signSession, requireAuth, requireRole, round7, priceMap } from './lib.js';
 import { buildLine, packagingPrice, priceExpired } from './pricing.js';
@@ -122,7 +123,12 @@ r.post('/orders', requireAuth, async (req, res) => {
   const { items, deliveryMode = 'livraison', address } = req.body || {};
   if (!Array.isArray(items) || !items.length || items.length > 50) return res.status(400).json({ error: 'panier_invalide' });
   if (!['livraison', 'retrait'].includes(deliveryMode)) return res.status(400).json({ error: 'mode_invalide' });
-  if (deliveryMode === 'livraison' && !(address?.city && address?.phone)) return res.status(400).json({ error: 'adresse_requise' });
+  let cleanAddr = null;
+  if (deliveryMode === 'livraison') {
+    const c = cleanAddress(address);
+    if (c.error) return res.status(400).json({ error: c.error });
+    cleanAddr = c.address;
+  }
 
   const ids = [...new Set(items.map((i) => i.productId))];
   const { data: prods } = await db.from('products').select('*').in('id', ids).eq('active', true);
@@ -164,7 +170,7 @@ r.post('/orders', requireAuth, async (req, res) => {
     user_id: req.user.id,
     status: needsWeighing ? 'demande_poids' : 'en_attente_paiement',
     delivery_mode: deliveryMode,
-    address_snapshot: deliveryMode === 'livraison' ? address : null,
+    address_snapshot: cleanAddr,
     subtotal_pi: subtotal,
     delivery_fee_pi: fee,
     total_pi: total

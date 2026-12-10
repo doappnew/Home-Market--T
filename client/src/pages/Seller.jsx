@@ -1,3 +1,4 @@
+import AddressView from '../components/AddressView.jsx';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../store.jsx';
@@ -88,6 +89,7 @@ export default function Seller() {
       {orders.map((o) => (
         <div className="order" key={o.id}>
           <div className="oh"><b>{o.orders.number}</b><span className={`st ${o.orders.status}`}>{STATUS[o.orders.status]}</span></div>
+          {o.orders.delivery_mode === 'livraison' && <AddressView a={o.orders.address_snapshot} />}
           <small>
             {o.packaging_label ? `${o.quantity} × ${o.packaging_label}` : fmtQty(o.quantity, o.unit)} · {o.name}
             {o.weigh_status === 'a_peser' ? ` · demandé : ${fmtQty(o.requested_qty, o.unit)}, à peser` : ` · ${fmt(o.line_total_pi)}`}

@@ -1,3 +1,4 @@
+import AddressView from '../components/AddressView.jsx';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { payOrder } from '../pi.js';
@@ -50,6 +51,7 @@ export default function Orders() {
         <div className="order" key={o.id}>
           <div className="oh"><b>{o.number}</b><span className={`st ${o.status}`}>{STATUS[o.status] || o.status}</span></div>
           <small>{new Date(o.created_at).toLocaleString('fr-FR')}</small>
+          {o.delivery_mode === 'livraison' && <AddressView a={o.address_snapshot} />}
           <ul>
             {o.order_items.map((i) => (
               <li key={i.id}>

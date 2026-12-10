@@ -1,7 +1,9 @@
+import AddressView from '../components/AddressView.jsx';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../store.jsx';
 import { STATUS, fmt } from '../constants.js';
+import AdminStats from '../components/AdminStats.jsx';
 import SellerCatalog from '../components/SellerCatalog.jsx';
 
 export default function Admin() {
@@ -42,6 +44,8 @@ export default function Admin() {
       <h2>🛠️ Administration</h2>
       {T && <div className="stats grid4">{T.map(([l, v]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}</div>}
 
+      <AdminStats />
+
       <SellerCatalog products={products} cats={cats} reload={load} />
 
       <h3>Boutiques</h3>
@@ -65,9 +69,10 @@ export default function Admin() {
 
       <h3>Dernières commandes</h3>
       {orders.map((o) => (
-        <div className="line" key={o.id}>
-          <div className="li"><b>{o.number}</b><small>@{o.users?.username} · {STATUS[o.status]}</small></div>
-          <div className="lp">{fmt(o.total_pi)}</div>
+        <div className="order" key={o.id}>
+          <div className="oh"><b>{o.number}</b><span className={`st ${o.status}`}>{STATUS[o.status] || o.status}</span><b>{fmt(o.total_pi)}</b></div>
+          <small>@{o.users?.username} · {new Date(o.created_at).toLocaleString('fr-FR')}</small>
+          {o.delivery_mode === 'livraison' && <AddressView a={o.address_snapshot} />}
         </div>
       ))}
     </>
