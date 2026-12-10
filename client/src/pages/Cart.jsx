@@ -81,7 +81,8 @@ export default function Cart() {
       <div className="sum"><span>Livraison</span><b>{fmt(quote.delivery_fee_pi)}</b></div>
       <div className="sum total"><span>Total à payer</span><b>{fmt(quote.total_pi)}</b></div>
       {error && <p className="notice">{error}</p>}
-      <button className="btn full" disabled={busy} onClick={pay}>{busy ? 'Paiement en cours…' : 'PAYER EN PI'}</button>
+      {busy && <p className="notice">Ouverture du paiement Pi… quelques secondes, ne quittez pas cette page.</p>}
+      <button className="btn full" disabled={busy} onClick={pay}>{busy ? 'Ouverture de Pi…' : 'PAYER EN PI'}</button>
       <button className="btn ghost full" disabled={busy} onClick={() => { api('/payments/cancel', { method: 'POST', body: { orderId: quote.id } }).catch(() => {}); setQuote(null); }}>Modifier ma commande</button>
     </div>
   );

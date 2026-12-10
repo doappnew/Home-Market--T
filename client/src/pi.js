@@ -3,6 +3,12 @@ import { api, setToken } from './api.js';
 let initialised = false;
 export const hasPi = () => typeof window !== 'undefined' && !!window.Pi;
 
+// Prépare le SDK dès l'ouverture de l'application (sans attendre le premier clic)
+export function warmPi() {
+  let n = 0;
+  const t = setInterval(() => { if (hasPi() || ++n > 20) { clearInterval(t); if (hasPi()) init(); } }, 250);
+}
+
 function init() {
   if (!initialised && hasPi()) {
     window.Pi.init({ version: '2.0' }); // pas de sandbox ici : à régler dans le Developer Portal

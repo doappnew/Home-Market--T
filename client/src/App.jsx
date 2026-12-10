@@ -10,15 +10,21 @@ import Orders from './pages/Orders.jsx';
 import Profile from './pages/Profile.jsx';
 import Seller from './pages/Seller.jsx';
 import Admin from './pages/Admin.jsx';
+import Notifications from './pages/Notifications.jsx';
 
 export default function App() {
-  const { count, toast, user, login } = useApp();
+  const { count, toast, user, login, notifs } = useApp();
   return (
     <div className="app">
       <header className="top">
         <Link to="/"><Logo /></Link>
         {user ? (
-          <Link to="/profil" className="who">👤 {user.username}</Link>
+          <div className="topr">
+            <Link to="/notifications" className="bell" aria-label={`Notifications${notifs.unread ? `, ${notifs.unread} non lues` : ''}`}>
+              🔔{notifs.unread > 0 && <b className="bdg">{notifs.unread > 99 ? '99+' : notifs.unread}</b>}
+            </Link>
+            <Link to="/profil" className="who">👤 {user.username}</Link>
+          </div>
         ) : (
           <button className="btn sm ghost" onClick={login}>Connexion Pi</button>
         )}
@@ -31,6 +37,7 @@ export default function App() {
           <Route path="/panier" element={<Cart />} />
           <Route path="/commandes" element={<Orders />} />
           <Route path="/profil" element={<Profile />} />
+          <Route path="/notifications" element={<Notifications />} />
           <Route path="/vendeur" element={<Seller />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/confidentialite" element={<Privacy />} />

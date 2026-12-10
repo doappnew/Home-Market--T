@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { api, setToken } from './api.js';
-import { piLogin } from './pi.js';
+import { piLogin, warmPi } from './pi.js';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -51,8 +51,40 @@ export function Provider({ children }) {
     notify('Ajouté au panier');
   };
   const setQty = (key, qty) => setCart((c) => c.map((i) => (i.key === key ? { ...i, qty } : i)).filter((i) => i.qty > 0));
+  // Réveille le serveur gratuit (il s'endort) et prépare le SDK Pi dès l'ouverture : les boutons répondent plus vite
+  useEffect(() => { fetch('/api/health').catch(() => {}); warmPi(); }, []);
+
+  // ---- Cloche de notifications ----
+  const [notifs, setNotifs] = useState({ items: [], unread: 0 });
+  const topSeen = useRef(null);
+  const refreshNotifs = useCallback(async () => {
+    if (!localStorage.getItem('hm_token')) return;
+    try {
+      const d = await api('/notifications');
+      setNotifs(d);
+      const top = d.items[0];
+      if (topSeen.current !== null && top && top.id !== topSeen.current && !top.read) notify(`🔔 ${top.title}`);
+      topSeen.current = top ? top.id : '';
+    } catch { /* hors ligne : on réessaiera */ }
+  }, [notify]);
+  useEffect(() => {
+    if (!user) { setNotifs({ items: [], unread: 0 }); topSeen.current = null; return undefined; }
+    refreshNotifs();
+    const t = setInterval(() => { if (!document.hidden) refreshNotifs(); }, 30000);
+    const v = () => { if (!document.hidden) refreshNotifs(); };
+    document.addEventListener('visibilitychange', v);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
+  }, [user, refreshNotifs]);
+  const markRead = async (id) => {
+    setNotifs((n) => ({
+      items: n.items.map((x) => (!id || x.id === id ? { ...x, read: true } : x)),
+      unread: id ? Math.max(0, n.unread - (n.items.find((x) => x.id === id && !x.read) ? 1 : 0)) : 0
+    }));
+    try { await api('/notifications/read', { method: 'POST', body: id ? { id } : {} }); } catch { /* resynchronisé au prochain rafraîchissement */ }
+  };
+
   const clearCart = () => setCart([]);
   const count = cart.length;
 
-  return <Ctx.Provider value={{ user, login, logout, cart, addToCart, setQty, clearCart, count, notify, toast }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, login, logout, cart, addToCart, setQty, clearCart, count, notify, toast, notifs, markRead, refreshNotifs }}>{children}</Ctx.Provider>;
 }

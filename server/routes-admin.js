@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import crypto from 'node:crypto';
-import { db, requireAuth, requireRole, round7 } from './lib.js';
+import { db, requireAuth, requireRole, round7, notify, adminIds } from './lib.js';
 import { SALE_MODES, UNITS, PRICING_MODES, packagingBaseQty, weighLine } from './pricing.js';
 
 const r = Router();
@@ -9,6 +9,7 @@ r.use(requireAuth);
 const slugify = (s) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+const STATUS_FR = { acceptee: 'acceptée par le vendeur', en_preparation: 'en préparation', en_livraison: 'en cours de livraison', livree: 'livrée' };
 const ORDER_FLOW = {
   payee: ['acceptee'],
   acceptee: ['en_preparation'],
@@ -23,6 +24,7 @@ r.post('/seller/apply', async (req, res) => {
   const { data: ex } = await db.from('sellers').select('id').eq('user_id', req.user.id).maybeSingle();
   if (ex) return res.status(409).json({ error: 'deja_inscrit' });
   await db.from('sellers').insert({ user_id: req.user.id, shop_name: shopName, description, city });
+  adminIds().then((ids) => notify(ids, 'Nouvelle demande vendeur', `${shopName} souhaite devenir vendeur.`, '/admin'));
   res.json({ ok: true, status: 'en_attente' });
 });
 
@@ -243,7 +245,7 @@ r.post('/seller/order-items/:id/weigh', mySeller, validSeller, async (req, res) 
     const { data: upd } = await db.from('orders').update({ subtotal_pi: subtotal, total_pi: total, status: 'montant_propose' }).eq('id', it.order_id).eq('status', 'demande_poids').select().maybeSingle();
     if (upd) {
       proposed = true;
-      await db.from('notifications').insert({ user_id: it.orders.user_id, title: 'Montant définitif à valider', body: `Commande ${it.orders.number} : acceptez le montant pour payer en Pi.` });
+      notify(it.orders.user_id, 'Montant définitif à valider', `Commande ${it.orders.number} : acceptez le montant pour payer en Pi.`, '/commandes');
     }
   }
   res.json({ ok: true, weighed_qty: w.qty, line_total_pi: w.total, amount_proposed: proposed });
@@ -297,7 +299,7 @@ r.post('/orders/:id/status', async (req, res) => {
   }
   if (!(ORDER_FLOW[o.status] || []).includes(status)) return res.status(400).json({ error: 'transition_invalide' });
   await db.from('orders').update({ status }).eq('id', o.id);
-  await db.from('notifications').insert({ user_id: o.user_id, title: 'Mise à jour de commande', body: `${o.number} : ${status.replace('_', ' ')}` });
+  notify(o.user_id, 'Mise à jour de commande', `Commande ${o.number} : ${STATUS_FR[status] || status}`, '/commandes');
   res.json({ ok: true });
 });
 
@@ -363,6 +365,7 @@ r.post('/admin/sellers/:id', admin, async (req, res) => {
   if (commission_rate !== undefined && commission_rate >= 0 && commission_rate <= 50) patch.commission_rate = commission_rate;
   const { data: s } = await db.from('sellers').update(patch).eq('id', req.params.id).select().single();
   if (s && patch.status === 'valide') await db.from('users').update({ role: 'vendeur' }).eq('id', s.user_id).eq('role', 'client');
+  if (s && patch.status) notify(s.user_id, 'Votre boutique', patch.status === 'valide' ? 'Votre boutique est validée : vous pouvez vendre.' : patch.status === 'suspendu' ? 'Votre boutique a été suspendue.' : 'Votre demande est en attente.', '/vendeur');
   res.json({ ok: true });
 });
 

@@ -1,6 +1,6 @@
 import { cleanAddress } from './address.js';
 import { Router } from 'express';
-import { db, config, piFetch, signSession, requireAuth, requireRole, round7, priceMap } from './lib.js';
+import { db, config, piFetch, signSession, requireAuth, requireRole, round7, priceMap, notify, adminIds, orderStaffIds } from './lib.js';
 import { buildLine, packagingPrice, priceExpired } from './pricing.js';
 
 const r = Router();
@@ -36,6 +36,20 @@ r.post('/auth/login', async (req, res) => {
   console.error('auth: erreur inattendue', e.message);
   res.status(500).json({ error: 'creation_compte' });
  }
+});
+
+r.get('/notifications', requireAuth, async (req, res) => {
+  const [list, unread] = await Promise.all([
+    db.from('notifications').select('*').eq('user_id', req.user.id).order('created_at', { ascending: false }).limit(40),
+    db.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', req.user.id).eq('read', false)
+  ]);
+  res.json({ items: list.data || [], unread: unread.count || 0 });
+});
+r.post('/notifications/read', requireAuth, async (req, res) => {
+  let q = db.from('notifications').update({ read: true }).eq('user_id', req.user.id).eq('read', false);
+  if (req.body?.id) q = q.eq('id', req.body.id);
+  await q;
+  res.json({ ok: true });
 });
 
 r.get('/me', requireAuth, (req, res) =>
@@ -141,11 +155,13 @@ r.post('/orders', requireAuth, async (req, res) => {
   }
 
   const ids = [...new Set(items.map((i) => i.productId))];
-  const { data: prods } = await db.from('products').select('*').in('id', ids).eq('active', true);
+  const [{ data: prods }, { data: packRows }, promos] = await Promise.all([
+    db.from('products').select('*').in('id', ids).eq('active', true),
+    db.from('product_packagings').select('*').in('product_id', ids).eq('active', true),
+    priceMap(ids)
+  ]);
   const byId = Object.fromEntries((prods || []).map((p) => [p.id, p]));
-  const { data: packRows } = await db.from('product_packagings').select('*').in('product_id', ids).eq('active', true);
   const packById = Object.fromEntries((packRows || []).map((k) => [k.id, k]));
-  const promos = await priceMap(ids);
 
   const lines = [];
   for (const it of items) {
@@ -201,11 +217,7 @@ r.post('/orders', requireAuth, async (req, res) => {
     return res.status(500).json({ error: 'commande' });
   }
   if (needsWeighing) {
-    const sellers = [...new Set(lines.filter((l) => l.weigh_status === 'a_peser' && l.p.seller_id).map((l) => l.p.seller_id))];
-    if (sellers.length) {
-      const { data: us } = await db.from('sellers').select('user_id').in('id', sellers);
-      if (us?.length) await db.from('notifications').insert(us.map((u) => ({ user_id: u.user_id, title: 'Pesée demandée', body: `Commande ${order.number} : pesez les produits et indiquez le poids exact.` })));
-    }
+    orderStaffIds(order.id).then((ids) => notify(ids, 'Pesée demandée', `Commande ${order.number} : pesez les produits et indiquez le poids exact.`, '/vendeur'));
   }
   res.json({
     id: order.id, number: order.number, total_pi: total, subtotal_pi: subtotal, delivery_fee_pi: fee,
@@ -223,6 +235,7 @@ r.post('/orders/:id/accept-amount', requireAuth, async (req, res) => {
   const { data: o } = await db.from('orders').update({ status: 'en_attente_paiement' })
     .eq('id', req.params.id).eq('user_id', req.user.id).eq('status', 'montant_propose').select().maybeSingle();
   if (!o) return res.status(400).json({ error: 'statut_invalide' });
+  orderStaffIds(o.id).then((ids) => notify(ids, 'Montant accepté', `Commande ${o.number} : le client a accepté le montant et va payer.`, '/vendeur'));
   res.json({ id: o.id, number: o.number, total_pi: Number(o.total_pi), subtotal_pi: Number(o.subtotal_pi), delivery_fee_pi: Number(o.delivery_fee_pi) });
 });
 
@@ -232,6 +245,7 @@ r.post('/orders/:id/refuse-amount', requireAuth, async (req, res) => {
     .eq('id', req.params.id).eq('user_id', req.user.id).in('status', ['demande_poids', 'montant_propose']).select().maybeSingle();
   if (!o) return res.status(400).json({ error: 'statut_invalide' });
   await releaseOrderStock(o.id);
+  orderStaffIds(o.id).then((ids) => notify(ids, 'Commande annulée', `Commande ${o.number} : le client a refusé ou abandonné.`, '/vendeur'));
   res.json({ ok: true });
 });
 
@@ -239,6 +253,7 @@ r.post('/orders/:id/confirm-received', requireAuth, async (req, res) => {
   const { data: o } = await db.from('orders').select('*').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
   if (!o || o.status !== 'en_livraison') return res.status(400).json({ error: 'statut_invalide' });
   await db.from('orders').update({ status: 'livree' }).eq('id', o.id);
+  orderStaffIds(o.id).then((ids) => notify(ids, 'Livraison confirmée', `Commande ${o.number} : le client a confirmé la réception.`, '/vendeur'));
   res.json({ ok: true });
 });
 
@@ -251,11 +266,13 @@ async function releaseOrderStock(orderId) {
 r.post('/payments/approve', requireAuth, async (req, res) => {
   const { paymentId, orderId } = req.body || {};
   if (!paymentId || !orderId) return res.status(400).json({ error: 'parametres' });
-  const { data: order } = await db.from('orders').select('*').eq('id', orderId).eq('user_id', req.user.id).maybeSingle();
+  // Les deux lectures partent ensemble : moins d'attente avant que Pi n'ouvre la fenêtre de paiement
+  const [{ data: order }, pay] = await Promise.all([
+    db.from('orders').select('*').eq('id', orderId).eq('user_id', req.user.id).maybeSingle(),
+    piFetch(`/payments/${paymentId}`, { useKey: true })
+  ]);
   if (!order) return res.status(404).json({ error: 'commande_introuvable' });
   if (order.status !== 'en_attente_paiement') return res.status(409).json({ error: 'deja_traitee' });
-
-  const pay = await piFetch(`/payments/${paymentId}`, { useKey: true });
   if (!pay.ok) return res.status(502).json({ error: 'pi_indisponible', status: pay.status });
   const p = pay.data;
   if (p.metadata?.orderId !== order.id || Math.abs(Number(p.amount) - Number(order.total_pi)) > 1e-7)
@@ -263,8 +280,11 @@ r.post('/payments/approve', requireAuth, async (req, res) => {
   if (p.user_uid && p.user_uid !== req.user.pi_uid) return res.status(403).json({ error: 'paiement_autre_utilisateur' });
   if (p.status?.developer_completed) return res.status(409).json({ error: 'deja_paye' });
 
-  await db.from('payments').upsert({ order_id: order.id, pi_payment_id: paymentId, amount_pi: order.total_pi, status: 'approuve' }, { onConflict: 'pi_payment_id' });
-  const ap = await piFetch(`/payments/${paymentId}/approve`, { method: 'POST', useKey: true });
+  // Approbation Pi et enregistrement en base en parallèle (la ligne existe bien avant « complete »)
+  const [ap] = await Promise.all([
+    piFetch(`/payments/${paymentId}/approve`, { method: 'POST', useKey: true }),
+    db.from('payments').upsert({ order_id: order.id, pi_payment_id: paymentId, amount_pi: order.total_pi, status: 'approuve' }, { onConflict: 'pi_payment_id' })
+  ]);
   if (!ap.ok && ap.data?.error !== 'already_approved') return res.status(502).json({ error: 'approbation_echouee' });
   res.json({ ok: true });
 });
@@ -294,7 +314,8 @@ r.post('/payments/complete', requireAuth, async (req, res) => {
       return { order_id: pay.order_id, seller_id: sid === 'null' ? null : sid, gross_pi: round7(g), commission_pi: com, seller_net_pi: round7(g - com) };
     });
     if (rows.length) await db.from('commissions').insert(rows);
-    await db.from('notifications').insert({ user_id: req.user.id, title: 'Commande payée', body: `Commande ${pay.orders.number} confirmée.` });
+    notify(req.user.id, 'Commande payée', `Commande ${pay.orders.number} confirmée.`, '/commandes');
+    orderStaffIds(pay.order_id).then((ids) => notify(ids, 'Nouvelle commande payée', `Commande ${pay.orders.number} à préparer.`, '/vendeur'));
   }
   res.json({ ok: true, number: pay.orders.number });
 });

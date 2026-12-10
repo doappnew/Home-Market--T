@@ -77,3 +77,31 @@ export async function priceMap(productIds) {
   });
   return map;
 }
+
+/* ============ NOTIFICATIONS (cloche) ============ */
+// Ne bloque jamais l'action principale : une erreur d'envoi est seulement journalisée.
+export async function notify(userIds, title, body, link) {
+  try {
+    const ids = [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))];
+    if (!ids.length) return;
+    let { error } = await db.from('notifications').insert(ids.map((u) => ({ user_id: u, title, body: body || null, link: link || null })));
+    // Colonne « link » pas encore créée en base : on envoie quand même la notification, sans lien
+    if (error && /link/.test(error.message || '')) ({ error } = await db.from('notifications').insert(ids.map((u) => ({ user_id: u, title, body: body || null }))));
+    if (error) console.error('notify:', error.code, error.message);
+  } catch (e) { console.error('notify:', e.message); }
+}
+export async function adminIds() {
+  const { data } = await db.from('users').select('id').eq('role', 'admin');
+  return (data || []).map((u) => u.id);
+}
+// Administrateurs + vendeurs concernés par une commande (ses lignes)
+export async function orderStaffIds(orderId) {
+  const [admins, { data: its }] = await Promise.all([adminIds(), db.from('order_items').select('seller_id').eq('order_id', orderId)]);
+  const sids = [...new Set((its || []).map((i) => i.seller_id).filter(Boolean))];
+  let sellerUsers = [];
+  if (sids.length) {
+    const { data } = await db.from('sellers').select('user_id').in('id', sids);
+    sellerUsers = (data || []).map((s) => s.user_id);
+  }
+  return [...admins, ...sellerUsers];
+}

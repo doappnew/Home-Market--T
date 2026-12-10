@@ -185,9 +185,11 @@ create table if not exists notifications (
   user_id uuid not null references users(id) on delete cascade,
   title text not null,
   body text,
+  link text,
   read boolean not null default false,
   created_at timestamptz not null default now()
 );
+create index if not exists notifications_user_idx on notifications (user_id, read, created_at desc);
 
 -- ============ INDEX ============
 create index if not exists idx_products_category on products(category_id) where active;

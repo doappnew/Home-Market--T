@@ -115,3 +115,12 @@ label { display: grid; gap: 4px; font-size: .85rem; color: var(--mut); } label.c
 .bar i { display: block; width: 100%; background: linear-gradient(180deg, #16a34a, #14532d); border-radius: 4px 4px 0 0; } .bar span { font-size: .6rem; color: #6b7280; }
 .ptable { width: 100%; border-collapse: collapse; font-size: .85rem; } .ptable th, .ptable td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #e5e7eb; }
 .addrform .two { align-items: start; }
+
+/* Cloche de notifications */
+.topr { display: flex; align-items: center; gap: 14px; }
+.bell { position: relative; font-size: 1.35rem; line-height: 1; padding: 6px; text-decoration: none; }
+.bell .bdg { position: absolute; top: -2px; right: -4px; min-width: 18px; text-align: center; background: #dc2626; color: #fff; font-size: .65rem; border-radius: 999px; padding: 2px 5px; }
+.nhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.notif { display: grid; gap: 3px; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 8px 0; font: inherit; color: inherit; cursor: pointer; }
+.notif.new { border-left: 5px solid var(--or); background: #fffaf0; }
+.notif span { font-size: .9rem; color: #374151; } .notif small { color: #6b7280; }
