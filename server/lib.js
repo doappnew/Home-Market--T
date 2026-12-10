@@ -23,11 +23,13 @@ export async function piFetch(path, { method = 'GET', body, token, useKey } = {}
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (useKey) headers.Authorization = `Key ${config.piApiKey}`;
-  const res = await fetch(PI_API + path, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined
-  });
+  let res;
+  try {
+    res = await fetch(PI_API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch (e) {
+    console.error(`pi: API Pi ${method} ${path.replace(/[0-9a-zA-Z_-]{20,}/g, '{id}')} injoignable ${e.cause?.code || e.message}`);
+    return { ok: false, status: 0, data: {} };
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     console.error(`pi: API Pi ${method} ${path.replace(/[0-9a-zA-Z_-]{20,}/g, '{id}')} ${res.status} ${data.error || data.error_message || ''}`);

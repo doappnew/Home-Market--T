@@ -13,12 +13,42 @@ function init() {
 // Paiement interrompu retrouvé à la connexion : le serveur décide quoi en faire
 const onIncompletePaymentFound = (payment) => api('/payments/incomplete', { method: 'POST', body: { payment } }).catch(() => {});
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const withTimeout = (p, ms, code) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(code)), ms))]);
+
+// Le script du SDK peut arriver en retard (réseau lent) : on l'attend un peu avant de conclure
+async function waitForPi(ms = 6000) {
+  const end = Date.now() + ms;
+  while (!hasPi() && Date.now() < end) await sleep(250);
+  return hasPi();
+}
+
+async function loginOnServer(accessToken) {
+  // L'hébergement gratuit peut dormir (~50 s) : on réessaie une fois en cas d'erreur réseau / 5xx
+  for (let i = 0; ; i++) {
+    try {
+      return await api('/auth/login', { method: 'POST', body: { accessToken } });
+    } catch (e) {
+      const transient = !e.status || e.status >= 500;
+      if (transient && i === 0) { await sleep(2500); continue; }
+      throw e.status ? e : new Error('reseau');
+    }
+  }
+}
+
 export async function piLogin() {
-  if (!hasPi()) throw new Error('pi_browser_requis');
+  if (!(await waitForPi())) throw new Error('pi_browser_requis');
   init();
-  const auth = await window.Pi.authenticate(['username', 'payments'], onIncompletePaymentFound);
+  let auth;
+  try {
+    auth = await withTimeout(window.Pi.authenticate(['username', 'payments'], onIncompletePaymentFound), 60000, 'pi_delai');
+  } catch (e) {
+    if (e.message === 'pi_delai') throw e;
+    throw new Error('pi_refuse');
+  }
+  if (!auth?.accessToken) throw new Error('pi_refuse');
   // Seul le jeton est envoyé ; le serveur le vérifie auprès de Pi
-  const { token, user } = await api('/auth/login', { method: 'POST', body: { accessToken: auth.accessToken } });
+  const { token, user } = await loginOnServer(auth.accessToken);
   setToken(token);
   return user;
 }

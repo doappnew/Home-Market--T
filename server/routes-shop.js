@@ -8,17 +8,23 @@ const r = Router();
 /* ================= AUTH ================= */
 // Le navigateur n'envoie QUE l'accessToken. uid/username viennent de Pi (/v2/me).
 r.post('/auth/login', async (req, res) => {
+ try {
   const { accessToken } = req.body || {};
   if (!accessToken) return res.status(400).json({ error: 'token_manquant' });
   const me = await piFetch('/me', { token: accessToken });
-  if (!me.ok) return res.status(401).json({ error: 'verification_pi_impossible' });
+  if (!me.ok) {
+    console.error(`auth: verification Pi echouee (statut ${me.status})`);
+    return res.status(me.status === 0 || me.status >= 500 ? 502 : 401).json({ error: me.status === 0 || me.status >= 500 ? 'pi_injoignable' : 'verification_pi_impossible' });
+  }
   const { uid, username } = me.data;
+  if (!uid || !username) { console.error('auth: reponse Pi sans uid/username'); return res.status(502).json({ error: 'pi_injoignable' }); }
 
-  let { data: user } = await db.from('users').select('*').eq('pi_uid', uid).maybeSingle();
+  let { data: user, error: selErr } = await db.from('users').select('*').eq('pi_uid', uid).maybeSingle();
+  if (selErr) { console.error('auth: lecture compte:', selErr.code, selErr.message); return res.status(500).json({ error: 'creation_compte' }); }
   if (!user) {
     const role = config.adminPiUsername && username.toLowerCase() === config.adminPiUsername ? 'admin' : 'client';
     const ins = await db.from('users').insert({ pi_uid: uid, username, role }).select().single();
-    if (ins.error) return res.status(500).json({ error: 'creation_compte' });
+    if (ins.error) { console.error('auth: creation compte:', ins.error.code, ins.error.message); return res.status(500).json({ error: 'creation_compte' }); }
     user = ins.data;
   } else if (user.username !== username) {
     await db.from('users').update({ username }).eq('id', user.id);
@@ -26,6 +32,10 @@ r.post('/auth/login', async (req, res) => {
   }
   if (user.suspended) return res.status(403).json({ error: 'compte_suspendu' });
   res.json({ token: signSession(user), user: { id: user.id, username: user.username, role: user.role } });
+ } catch (e) {
+  console.error('auth: erreur inattendue', e.message);
+  res.status(500).json({ error: 'creation_compte' });
+ }
 });
 
 r.get('/me', requireAuth, (req, res) =>

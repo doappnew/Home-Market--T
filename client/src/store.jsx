@@ -20,9 +20,23 @@ export function Provider({ children }) {
   }, []);
 
   const notify = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 2800); }, []);
+  const LOGIN_MSG = {
+    pi_browser_requis: 'Ouvrez Home Market dans le Pi Browser',
+    pi_refuse: 'Connexion refusée par Pi. Réessayez et acceptez la demande',
+    pi_delai: 'Pi ne répond pas. Réessayez',
+    reseau: 'Serveur injoignable (il se réveille, patientez 1 minute)',
+    verification_pi_impossible: 'Pi n’a pas validé la connexion. Réessayez',
+    pi_injoignable: 'Service Pi indisponible. Réessayez',
+    compte_suspendu: 'Compte suspendu',
+    creation_compte: 'Création du compte impossible, réessayez'
+  };
+  const [loggingIn, setLoggingIn] = useState(false);
   const login = async () => {
+    if (loggingIn) return;
+    setLoggingIn(true);
     try { setUser(await piLogin()); notify('Connecté avec Pi'); }
-    catch (e) { notify(e.message === 'pi_browser_requis' ? 'Ouvrez Home Market dans le Pi Browser' : 'Connexion Pi impossible'); }
+    catch (e) { console.warn('login:', e.message, e.status || ''); notify(LOGIN_MSG[e.message] || 'Connexion impossible (' + e.message + ')'); }
+    finally { setLoggingIn(false); }
   };
   const logout = () => { setToken(null); setUser(null); };
 
