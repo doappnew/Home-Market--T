@@ -1,0 +1,20 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostic connexion</title>
+<style>body{font:16px sans-serif;padding:16px;background:#faf7f0}button{display:block;width:100%;padding:14px;margin:10px 0;font-size:17px;border-radius:10px;border:2px solid #14532d;background:#14532d;color:#fff}pre{white-space:pre-wrap;word-break:break-word;background:#fff;padding:10px;border-radius:8px;font-size:14px}</style>
+<script src="https://sdk.minepi.com/pi-sdk.js"></script></head><body>
+<h2>Diagnostic connexion Pi</h2><pre id="o">Chargement…</pre>
+<button onclick="t(false)">Test 1 : connexion normale</button>
+<button onclick="t(true)">Test 2 : connexion mode sandbox</button>
+<script>
+var o=document.getElementById('o');function log(s){o.textContent+='\n'+s}
+o.textContent='URL: '+location.origin+'\nPi SDK présent: '+(!!window.Pi)+'\nNavigateur: '+navigator.userAgent;
+function t(sb){
+  log('\n--- '+(sb?'sandbox':'normal')+' ---');
+  try{ Pi.init({version:'2.0',sandbox:sb}); log('init ok'); }catch(e){ log('init erreur: '+e); }
+  var to=setTimeout(function(){log('aucune réponse après 30 s')},30000);
+  Pi.authenticate(['username','payments'],function(p){log('paiement incomplet trouvé')}).then(function(a){
+    clearTimeout(to);log('SUCCÈS utilisateur: '+(a.user&&a.user.username));
+    return fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:a.accessToken})}).then(function(r){return r.text().then(function(x){log('serveur: '+r.status+' '+x.replace(/"token":"[^"]*"/,'"token":"…"'))})});
+  }).catch(function(e){clearTimeout(to);log('ERREUR: '+(typeof e==='string'?e:JSON.stringify(e,Object.getOwnPropertyNames(Object(e)))))});
+}
+</script></body></html>
