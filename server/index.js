@@ -22,19 +22,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", 'https://sdk.minepi.com', 'https://*.minepi.com'],
-      connectSrc: ["'self'", 'https://*.minepi.com', 'https://*.pi.network', 'wss://*.minepi.com'],
-      imgSrc: ["'self'", 'data:', 'https:'],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      frameSrc: ["'self'", 'https://*.minepi.com', 'https://*.pi.network', 'https://*.pinet.com'],
-      frameAncestors: ['*']
-    }
-  },
+  contentSecurityPolicy: false,
+  frameguard: false,
   crossOriginEmbedderPolicy: false,
-  frameguard: false
+  crossOriginOpenerPolicy: false,
+  crossOriginResourcePolicy: false
 }));
 app.use(compression());
 app.use(cors());
