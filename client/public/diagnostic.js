@@ -10,3 +10,6 @@ function t(sb){
     return fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken:a.accessToken})}).then(function(r){return r.text().then(function(x){log('serveur: '+r.status+' '+x.replace(/"token":"[^"]*"/,'"token":"…"'))})});
   }).catch(function(e){clearTimeout(to);log('ERREUR: '+(typeof e==='string'?e:JSON.stringify(e,Object.getOwnPropertyNames(Object(e)))))});
 }
+
+document.getElementById('b1').addEventListener('click',function(){t(false)});
+document.getElementById('b2').addEventListener('click',function(){t(true)});
