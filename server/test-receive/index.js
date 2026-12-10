@@ -56,10 +56,10 @@ const log = async (claimId, step, errorCode = null) => {
 // Éteint sauf si TEST_RECEIVE_ENABLED=1, PI_API_KEY et WALLET_PRIVATE_SEED sont définis et valides.
 function build() {
   const flag = process.env.TEST_RECEIVE_ENABLED === '1';
-  if (!flag || !config.piApiKey || !process.env.WALLET_PRIVATE_SEED) return createTestReceive({ enabled: false, store, pi, log });
+  if (!flag || !config.piApiKey || !(process.env.WALLET_PRIVATE_SEED || process.env.WALLET_PRIVATE_KEY)) return createTestReceive({ enabled: false, store, pi, log });
   let chain;
   try {
-    chain = createChain(process.env.WALLET_PRIVATE_SEED);
+    chain = createChain((process.env.WALLET_PRIVATE_SEED || process.env.WALLET_PRIVATE_KEY));
   } catch {
     console.error('test-receive: phrase secrète du portefeuille invalide, fonction éteinte');
     return createTestReceive({ enabled: false, store, pi, log });
