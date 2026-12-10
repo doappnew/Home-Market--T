@@ -25,11 +25,11 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", 'https://sdk.minepi.com'],
-      connectSrc: ["'self'", 'https://api.minepi.com', 'https://sdk.minepi.com'],
+      scriptSrc: ["'self'", 'https://sdk.minepi.com', 'https://*.minepi.com'],
+      connectSrc: ["'self'", 'https://*.minepi.com', 'https://*.pi.network', 'wss://*.minepi.com'],
       imgSrc: ["'self'", 'data:', 'https:'],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      frameSrc: ['https://sdk.minepi.com', 'https://app-cdn.minepi.com'],
+      frameSrc: ["'self'", 'https://*.minepi.com', 'https://*.pi.network', 'https://*.pinet.com'],
       frameAncestors: ['*']
     }
   },
