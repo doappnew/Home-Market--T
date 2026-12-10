@@ -44,7 +44,9 @@ export async function piLogin() {
     auth = await withTimeout(window.Pi.authenticate(['username', 'payments'], onIncompletePaymentFound), 60000, 'pi_delai');
   } catch (e) {
     if (e.message === 'pi_delai') throw e;
-    throw new Error('pi_refuse');
+    const raw = typeof e === 'string' ? e : e?.message || e?.error || JSON.stringify(e || {});
+    console.warn('Pi.authenticate a échoué:', raw);
+    throw Object.assign(new Error('pi_refuse'), { detail: String(raw).slice(0, 80) });
   }
   if (!auth?.accessToken) throw new Error('pi_refuse');
   // Seul le jeton est envoyé ; le serveur le vérifie auprès de Pi

@@ -35,7 +35,7 @@ export function Provider({ children }) {
     if (loggingIn) return;
     setLoggingIn(true);
     try { setUser(await piLogin()); notify('Connecté avec Pi'); }
-    catch (e) { console.warn('login:', e.message, e.status || ''); notify(LOGIN_MSG[e.message] || 'Connexion impossible (' + e.message + ')'); }
+    catch (e) { console.warn('login:', e.message, e.status || ''); notify((LOGIN_MSG[e.message] || 'Connexion impossible (' + e.message + ')') + (e.detail ? ' [' + e.detail + ']' : '')); }
     finally { setLoggingIn(false); }
   };
   const logout = () => { setToken(null); setUser(null); };
