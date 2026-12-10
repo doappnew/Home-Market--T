@@ -34,6 +34,7 @@ export function Provider({ children }) {
   const login = async () => {
     if (loggingIn) return;
     setLoggingIn(true);
+    notify('Connexion en cours… acceptez la demande de Pi');
     try { setUser(await piLogin()); notify('Connecté avec Pi'); }
     catch (e) { console.warn('login:', e.message, e.status || ''); notify((LOGIN_MSG[e.message] || 'Connexion impossible (' + e.message + ')') + (e.detail ? ' [' + e.detail + ']' : '')); }
     finally { setLoggingIn(false); }

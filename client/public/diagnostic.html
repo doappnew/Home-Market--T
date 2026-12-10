@@ -9,7 +9,8 @@
 var o=document.getElementById('o');function log(s){o.textContent+='\n'+s}
 o.textContent='URL: '+location.origin+'\nPi SDK présent: '+(!!window.Pi)+'\nNavigateur: '+navigator.userAgent;
 function t(sb){
-  log('\n--- '+(sb?'sandbox':'normal')+' ---');
+  log('\n--- '+(sb?'sandbox':'normal')+' --- clic reçu '+new Date().toLocaleTimeString());
+  if(!window.Pi){log('ERREUR: le SDK Pi est absent (ouvrez dans le Pi Browser)');return}
   try{ Pi.init({version:'2.0',sandbox:sb}); log('init ok'); }catch(e){ log('init erreur: '+e); }
   var to=setTimeout(function(){log('aucune réponse après 30 s')},30000);
   Pi.authenticate(['username','payments'],function(p){log('paiement incomplet trouvé')}).then(function(a){
